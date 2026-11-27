@@ -30,7 +30,7 @@ public abstract partial class ViewNode : Node
     readonly HashSet<ViewNode> children = [];
     readonly Dictionary<string, int> slotCounters = [];
     CancellationTokenSource loadSource;
-    Action paint;
+    readonly List<Action> paints = [];
     bool designing;
     IBox<float, float> localX, localY;
 
@@ -180,6 +180,7 @@ public abstract partial class ViewNode : Node
         var previous = Owner;
         Owner = this;
         designing = true;
+        paints.Clear();
         try
         {
             CallDesign();
@@ -191,14 +192,16 @@ public abstract partial class ViewNode : Node
         }
     }
 
-    internal void SetPaint(Action function)
+    internal bool Designing => designing;
+
+    internal void AddPaint(Action function)
     {
         ArgumentNullException.ThrowIfNull(function, nameof(function));
         if (!designing)
             throw new InvalidOperationException(
                 $"{Name(this)} called Paint(() => ...) outside Design. Register the paint inside Design.");
 
-        paint = function;
+        paints.Add(function);
     }
 
     /// <summary>
@@ -235,7 +238,7 @@ public abstract partial class ViewNode : Node
     {
         if (painting != this)
             throw new InvalidOperationException(
-                $"{Name(this)} called Paint(child) outside its paint. Call it inside Paint(() => ...).");
+                $"{Name(this)} called Paint(child) outside Design and outside its paint.");
 
         var child = (ViewNode)(object)view;
         AddChild(child);
@@ -351,7 +354,7 @@ public abstract partial class ViewNode : Node
         Painted = true;
         Scene.MarkComposition();
 
-        if (paint is null)
+        if (paints.Count == 0)
             return;
 
         var previousOwner = Owner;
@@ -362,7 +365,8 @@ public abstract partial class ViewNode : Node
         painting = this;
         try
         {
-            paint();
+            foreach (var paint in paints)
+                paint();
         }
         finally
         {
