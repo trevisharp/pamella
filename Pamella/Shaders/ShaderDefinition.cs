@@ -235,7 +235,7 @@ sealed class ShaderApplication : DrawingResource
         var values = Split(args);
         var result = (object[])slots.Clone();
         int slot = 0;
-        foreach (var value in values)
+        foreach (var (value, argument) in values)
         {
             while (slot < result.Length && result[slot] != empty)
                 slot++;
@@ -243,29 +243,45 @@ sealed class ShaderApplication : DrawingResource
             if (slot >= result.Length)
                 throw new ArgumentException("The shader received more arguments than it has.");
 
+            Validate(slot, value, argument, args[argument]);
             result[slot++] = value;
         }
 
         return result;
     }
 
-    static List<object> Split(object[] args)
+    void Validate(int slot, object value, int argument, object received)
     {
-        List<object> values = [];
-        foreach (var arg in args)
+        if (value == empty)
+            return;
+
+        var (expected, valid) = slot == 0
+            ? ("Polygon", value is Polygon or TextRun)
+            : definition.TextureSlots[slot - 1]
+                ? ("texture", value is not float)
+                : ("float", value is float);
+        if (!valid)
+            throw new ArgumentException(
+                $"The shader expects {expected} at argument {argument + 1} and received {Name(received.GetType())}.");
+    }
+
+    static List<(object Value, int Argument)> Split(object[] args)
+    {
+        List<(object, int)> values = [];
+        for (int i = 0; i < args.Length; i++)
         {
-            switch (arg)
+            switch (args[i])
             {
-                case Vec2 v: values.Add(v.X); values.Add(v.Y); break;
-                case Vec3 v: values.Add(v.X); values.Add(v.Y); values.Add(v.Z); break;
-                case Vec4 v: values.Add(v.X); values.Add(v.Y); values.Add(v.Z); values.Add(v.W); break;
-                case float v: values.Add(v); break;
-                case int v: values.Add((float)v); break;
-                case double v: values.Add((float)v); break;
-                case float[] many: foreach (var v in many) values.Add(v); break;
-                case string text: values.Add(Geometry.Text(text, Polygon.DefaultTextSize, null)); break;
+                case Vec2 v: values.Add((v.X, i)); values.Add((v.Y, i)); break;
+                case Vec3 v: values.Add((v.X, i)); values.Add((v.Y, i)); values.Add((v.Z, i)); break;
+                case Vec4 v: values.Add((v.X, i)); values.Add((v.Y, i)); values.Add((v.Z, i)); values.Add((v.W, i)); break;
+                case float v: values.Add((v, i)); break;
+                case int v: values.Add(((float)v, i)); break;
+                case double v: values.Add(((float)v, i)); break;
+                case float[] many: foreach (var v in many) values.Add((v, i)); break;
+                case string text: values.Add((Geometry.Text(text, Polygon.DefaultTextSize, null), i)); break;
                 case null: throw new ArgumentNullException(nameof(args), "A shader received a null argument.");
-                default: values.Add(arg); break;
+                default: values.Add((args[i], i)); break;
             }
         }
 
