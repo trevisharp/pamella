@@ -66,7 +66,16 @@ public interface Profile : View
 }
 ```
 
-Every member is optional. The function given to `Paint` only runs again when the view is invalidated.
+Every member is optional. Inside `Design`, each `Paint` call adds a step to what the view draws, in order: `Paint(() => ...)` for code, `Paint(child)` for a child view and `Paint(shader)` for a `Shader` with all its arguments. The steps only run again when the view is invalidated.
+
+```cs
+void Design()
+{
+    Shader background = shader(Shaders.Fill)(Rect(80, 40), new Vec4(.2f, .2f, .2f, 1f));
+    Paint(background);
+    Paint(Tag("new", face: bind(() => Selected ? SelectedFace : NormalFace)));
+}
+```
 
 ### Create components with constructor functions
 
@@ -237,6 +246,11 @@ public interface Field : View
 Mouse events go to the view in front of the cursor and bubble to the parents until `StopPropagation()` is called. Keyboard events go to the focused view, and Tab moves the focus.
 
 # Versions
+
+### Pamella 3.1.0 (coming soon)
+
+ - ![](https://img.shields.io/badge/new-green) `Paint(child)` and `Paint(shader)` inside Design, and every `Paint` in Design adds a step in order.
+ - ![](https://img.shields.io/badge/update-blue) Shader arguments are checked when they are filled.
 
 ### Pamella 3.0
 
