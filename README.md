@@ -177,6 +177,34 @@ public interface Light : View
 
 Every property invalidates the view when its value changes, also when it changes by a binding. Use `[Untracked]` for values that are not drawn and `Invalidate()` for changes that are not properties. Moving a view with `LocalX` and `LocalY` does not run `Paint` again.
 
+### Keep values on the buffers
+
+```cs
+public interface Cell : View
+{
+    Shader<Polygon, Vec4, float> Face { get; set; }
+    Vec4 Color { get; set; }
+    bool Visible { get; set; }
+    bool Expanded { get; set; }
+
+    void Design()
+    {
+        Face ??= shader((vec4 cellColor, val shade) =>
+        {
+            color = cellColor * shade;
+            fill();
+        });
+
+        Paint(() => buffer(Face, Rect(30, 30), Color, random(0.8f, 1f)), when: () => Visible);
+        Paint(Details(), when: () => Expanded);
+    }
+}
+```
+
+`buffer(shader, ...)` keeps the values of the shader on the GPU buffers. Each argument is evaluated alone and only when a property it reads changes: a new `Color` rewrites only its position on the buffer, without `Paint` and without composing the screen again, and `random()` keeps its value. Changing the shader, the polygon or a texture composes the screen again, still without `Paint`.
+
+`when:` shows or hides a buffered draw or a child view by its depth, keeping its place in the paint order. A hidden child keeps its area and does not receive events.
+
 ### Draw children, clip and scroll
 
 ```cs
@@ -249,6 +277,8 @@ Mouse events go to the view in front of the cursor and bubble to the parents unt
 
 ### Pamella 3.1.0 (coming soon)
 
+ - ![](https://img.shields.io/badge/new-green) `Paint(() => buffer(shader, ...))` keeps shader values on the buffers and updates only what changed, without `Paint` or composition.
+ - ![](https://img.shields.io/badge/new-green) `when:` on `Paint` to show or hide a buffered draw or a child view, and `random()`.
  - ![](https://img.shields.io/badge/new-green) `Paint(child)` and `Paint(shader)` inside Design, and every `Paint` in Design adds a step in order.
  - ![](https://img.shields.io/badge/update-blue) Shader arguments are checked when they are filled.
 
