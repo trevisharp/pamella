@@ -138,11 +138,12 @@ public interface Card : View
     [Default(40)] float Height { get; set; }
     Polygon Shape { get; set; }
     string Text { get; set; }
+    string Title { get; set; }
 
     void Design()
     {
         bind(() => Shape == RoundRect(Width, Height));   // computed when read, again only after a change
-        bind(() => Text == Model.Name);                  // linked in both ways
+        bind(() => Text == Title);                       // linked in both ways
     }
 
     static Polygon RoundRect(float width, float height) => Rect(width, height);
@@ -238,6 +239,50 @@ void Design()
 
 `shared(key, () => Property)` makes the views of the same type with the same key use one value for the property: changing it on one view changes it on all, also in events and in `Behaviour`. The key is a value, or a function whose result defines the group.
 
+What each argument of `buffer(...)` costs when it changes:
+
+| argument | example | when it changes |
+|---|---|---|
+| property, or expression over properties | `Color`, `Hover ? HoverColor : Color` | rewrites its floats on the buffer |
+| constant | `1f`, `new Vec4(1, 0, 0, 1)` | written once |
+| `random()`, `random(min, max)` | `random(0.8f, 1f)` | written once for each view |
+| shape from `Shapes` or `shape(...)` | `Shapes.RoundRect(Width, Height, Radius)` | rewrites its floats; composes again only when it grows past the area it had |
+| polygon or text | `Rect(30, 30)`, `text(Title)` | composes again, without `Paint` |
+| texture | `Image` | composes again, without `Paint` |
+| the shader | `Face` | composes again, without `Paint` |
+| `when:` | `() => Visible` | rewrites the depth of its rows |
+
+An argument can call functions and read properties of other views; every property it reads is followed. `dynamic` values and tuple literals cannot be used inside the expression.
+
+### Draw shapes that share a batch
+
+```cs
+public interface Panel : View
+{
+    [Default(80)] float Width { get; set; }
+    [Default(40)] float Height { get; set; }
+    [Default(10)] float Radius { get; set; }
+    Polygon Shape { get; set; }
+
+    void Design()
+    {
+        bind(() => Shape == Shapes.RoundRect(Width, Height, Radius));
+        Paint(() => buffer(Shaders.Fill, Shape, new Vec4(1, 0, 0, 1)));
+    }
+}
+```
+
+`Shapes.Rect`, `Shapes.Ellipse` and `Shapes.RoundRect` move the points of a shared geometry on the GPU, with their corner on the origin of the view, like `Rect`. Panels of any size share one draw call, and a new `Width` only rewrites floats. `shape(...)` creates others from a geometry, the code that moves its points and its bounds on the CPU, used by events and clipping:
+
+```cs
+static Shape<float> Diamond = shape(
+    (val size) => { var p = pos; pos = vec(p.x * size, p.y * size, p.z); },
+    Polygons.Ellipse(1, 1, 4),
+    size => new Area(-size, -size, 2 * size, 2 * size));
+```
+
+The code must keep the order of the points, so the geometry is filled the same way.
+
 ### Draw children, clip and scroll
 
 ```cs
@@ -314,6 +359,7 @@ Mouse events go to the view in front of the cursor and bubble to the parents unt
  - ![](https://img.shields.io/badge/new-green) `when:` on `Paint` to show or hide a buffered draw or a child view, and `random()`.
  - ![](https://img.shields.io/badge/new-green) `shared(key, () => Property)` shares a property among the views of a type with the same key.
  - ![](https://img.shields.io/badge/new-green) `bind(() => A == B)` inside `Design` binds a property of the view, computed with cache or linked in both ways.
+ - ![](https://img.shields.io/badge/new-green) `Shapes.Rect`, `Shapes.Ellipse`, `Shapes.RoundRect` and `shape(...)`: shapes of any size share a batch and resize on the buffers.
  - ![](https://img.shields.io/badge/new-green) `Paint(child)` and `Paint(shader)` inside Design, and every `Paint` in Design adds a step in order.
  - ![](https://img.shields.io/badge/update-blue) Shader arguments are checked when they are filled.
 
