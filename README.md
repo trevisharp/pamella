@@ -353,7 +353,7 @@ Mouse events go to the view in front of the cursor and bubble to the parents unt
 
 # Versions
 
-### Pamella 3.1.0 (coming soon)
+### Pamella 3.1.0
 
  - ![](https://img.shields.io/badge/new-green) `Paint(() => buffer(shader, ...))` keeps shader values on the buffers and updates only what changed, without `Paint` or composition.
  - ![](https://img.shields.io/badge/new-green) `when:` on `Paint` to show or hide a buffered draw or a child view, and `random()`.
