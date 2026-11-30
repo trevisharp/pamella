@@ -76,6 +76,63 @@ public static class Utils
     }
 
     /// <summary>
+    /// Get the values of a shader kept on the buffers. Used only inside Paint(() => buffer(...)).
+    /// </summary>
+    public static BufferValues<Shader<T1>> buffer<T1>(Shader<T1> shader, T1 a1)
+        => throw OutsidePaint();
+
+    /// <summary>
+    /// Get the values of a shader kept on the buffers. Used only inside Paint(() => buffer(...)).
+    /// </summary>
+    public static BufferValues<Shader<T1, T2>> buffer<T1, T2>(Shader<T1, T2> shader, T1 a1, T2 a2)
+        => throw OutsidePaint();
+
+    /// <summary>
+    /// Get the values of a shader kept on the buffers. Used only inside Paint(() => buffer(...)).
+    /// </summary>
+    public static BufferValues<Shader<T1, T2, T3>> buffer<T1, T2, T3>(Shader<T1, T2, T3> shader, T1 a1, T2 a2, T3 a3)
+        => throw OutsidePaint();
+
+    /// <summary>
+    /// Get the values of a shader kept on the buffers. Used only inside Paint(() => buffer(...)).
+    /// </summary>
+    public static BufferValues<Shader<T1, T2, T3, T4>> buffer<T1, T2, T3, T4>(Shader<T1, T2, T3, T4> shader, T1 a1, T2 a2, T3 a3, T4 a4)
+        => throw OutsidePaint();
+
+    /// <summary>
+    /// Get the values of a shader kept on the buffers. Used only inside Paint(() => buffer(...)).
+    /// </summary>
+    public static BufferValues<Shader<T1, T2, T3, T4, T5>> buffer<T1, T2, T3, T4, T5>(Shader<T1, T2, T3, T4, T5> shader, T1 a1, T2 a2, T3 a3, T4 a4, T5 a5)
+        => throw OutsidePaint();
+
+    /// <summary>
+    /// Get the values of a shader kept on the buffers. Used only inside Paint(() => buffer(...)).
+    /// </summary>
+    public static BufferValues<Shader<T1, T2, T3, T4, T5, T6>> buffer<T1, T2, T3, T4, T5, T6>(Shader<T1, T2, T3, T4, T5, T6> shader, T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6)
+        => throw OutsidePaint();
+
+    /// <summary>
+    /// Get the values of a shader kept on the buffers. Used only inside Paint(() => buffer(...)).
+    /// </summary>
+    public static BufferValues<Shader<T1, T2, T3, T4, T5, T6, T7>> buffer<T1, T2, T3, T4, T5, T6, T7>(Shader<T1, T2, T3, T4, T5, T6, T7> shader, T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7)
+        => throw OutsidePaint();
+
+    static InvalidOperationException OutsidePaint()
+        => new("buffer(...) can only be used inside Paint(() => buffer(...)).");
+
+    /// <summary>
+    /// Get a random value between 0 and 1.
+    /// </summary>
+    public static float random()
+        => Random.Shared.NextSingle();
+
+    /// <summary>
+    /// Get a random value between a minimum and a maximum.
+    /// </summary>
+    public static float random(float min, float max)
+        => min + Random.Shared.NextSingle() * (max - min);
+
+    /// <summary>
     /// Create a drawing function. A Graphics parameter is filled by the paint context.
     /// </summary>
     public static dynamic canvas(Delegate function)

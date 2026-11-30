@@ -78,7 +78,7 @@ static class InputRouter
         for (int i = regions.Count - 1; i >= 0; i--)
         {
             var region = regions[i];
-            if (region.View.Mounted && region.Area.Contains(x, y)
+            if (region.View.Mounted && !region.View.Concealed && region.Area.Contains(x, y)
                 && (region.Scissor is not Scissor limit || limit.Area.Contains(x, y)))
                 return region.View;
         }
@@ -131,7 +131,7 @@ static class InputRouter
     {
         var views = Scene.Regions
             .Select(region => region.View)
-            .Where(view => view.Events?.Focusable == true)
+            .Where(view => view.Events?.Focusable == true && !view.Concealed)
             .Distinct()
             .ToList();
         if (views.Count == 0)

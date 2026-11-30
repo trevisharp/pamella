@@ -5,6 +5,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Reflection;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
@@ -31,6 +32,8 @@ public abstract partial class ViewNode : Node
     readonly Dictionary<string, int> slotCounters = [];
     CancellationTokenSource loadSource;
     readonly List<Action> paints = [];
+    readonly List<IDisposable> retained = [];
+    HashSet<INotifyBox> paintReads = [];
     bool designing;
     IBox<float, float> localX, localY;
 
@@ -44,6 +47,9 @@ public abstract partial class ViewNode : Node
     internal int ComposedAt { get; set; } = -1;
     internal float ParentOffsetX { get; set; }
     internal float ParentOffsetY { get; set; }
+    internal bool Shown { get; set; } = true;
+    internal bool Concealed { get; set; }
+    internal List<BufferRow> Rows { get; } = [];
 
     internal float LocalXValue => (localX ??= Binding.Get(this).Dictionary.GetOrCreate<float>("LocalX")).Open();
     internal float LocalYValue => (localY ??= Binding.Get(this).Dictionary.GetOrCreate<float>("LocalY")).Open();
@@ -144,13 +150,14 @@ public abstract partial class ViewNode : Node
             if (IsLazy<T>(box))
             {
                 watchOnly();
-                Invalidate();
+                if (Repaints(box))
+                    Invalidate();
                 return;
             }
 
             var old = last;
             track();
-            if (!EqualityComparer<T>.Default.Equals(old, last))
+            if (!EqualityComparer<T>.Default.Equals(old, last) && Repaints(box))
                 Invalidate();
         };
 
@@ -163,6 +170,12 @@ public abstract partial class ViewNode : Node
                 read.Changed -= changed;
         });
     }
+
+    /// <summary>
+    /// Get if a change of a property needs a new Paint. Values only read by buffered draws do not.
+    /// </summary>
+    bool Repaints(object box)
+        => retained.Count == 0 || HasArea || paintReads.Contains((INotifyBox)box);
 
     static bool IsLazy<T>(object box)
     {
@@ -181,6 +194,9 @@ public abstract partial class ViewNode : Node
         Owner = this;
         designing = true;
         paints.Clear();
+        foreach (var item in retained)
+            item.Dispose();
+        retained.Clear();
         try
         {
             CallDesign();
@@ -202,6 +218,31 @@ public abstract partial class ViewNode : Node
                 $"{Name(this)} called Paint(() => ...) outside Design. Register the paint inside Design.");
 
         paints.Add(function);
+    }
+
+    internal void AddBuffered(LambdaExpression values, Func<bool> when)
+    {
+        ArgumentNullException.ThrowIfNull(values, nameof(values));
+        var draw = new BufferedDraw(this, BufferCompiler.Compile(values), when);
+        AddPaint(() =>
+        {
+            draw.Prepare();
+            PaintOps.AddBuffered(draw);
+        });
+        retained.Add(draw);
+    }
+
+    internal void AddConditional(View view, Func<bool> when)
+    {
+        ArgumentNullException.ThrowIfNull(view, nameof(view));
+        ArgumentNullException.ThrowIfNull(when, nameof(when));
+        var condition = new ChildCondition(this, (ViewNode)(object)view, when);
+        AddPaint(() =>
+        {
+            condition.Prepare();
+            PaintChild(view);
+        });
+        retained.Add(condition);
     }
 
     /// <summary>
@@ -365,8 +406,14 @@ public abstract partial class ViewNode : Node
         painting = this;
         try
         {
-            foreach (var paint in paints)
-                paint();
+            if (retained.Count == 0)
+                RunPaints();
+            else
+            {
+                HashSet<INotifyBox> reads = [];
+                BoxTracker.Track(RunPaints, reads);
+                paintReads = reads;
+            }
         }
         finally
         {
@@ -374,6 +421,13 @@ public abstract partial class ViewNode : Node
             PaintList.Current = previousPaint;
             Owner = previousOwner;
         }
+    }
+
+    bool RunPaints()
+    {
+        foreach (var paint in paints)
+            paint();
+        return true;
     }
 
     /// <summary>
@@ -416,6 +470,8 @@ public abstract partial class ViewNode : Node
         foreach (var cleanup in cleanups)
             cleanup();
         cleanups.Clear();
+        foreach (var item in retained)
+            item.Dispose();
         base.Unload();
 
         foreach (var child in children.ToArray())

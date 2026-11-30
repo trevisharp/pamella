@@ -43,6 +43,7 @@ sealed class Batch(CanonicalShader shader, Polygon polygon, Scissor? scissor, ob
 {
     float[] data = new float[stride * 8];
     readonly List<Area> areas = [];
+    readonly List<(ViewNode View, BufferedDraw Draw, bool Hidden)> owners = [];
 
     public ShaderDefinition Definition { get; init; }
     public CanonicalShader Shader => shader;
@@ -53,6 +54,7 @@ sealed class Batch(CanonicalShader shader, Polygon polygon, Scissor? scissor, ob
     public float[] Data => data;
     public int Count { get; private set; }
     public Area Bounds { get; private set; }
+    public List<(ViewNode View, BufferedDraw Draw, bool Hidden)> Owners => owners;
 
     public bool Matches(CanonicalShader otherShader, Polygon otherPolygon, Scissor? otherScissor, object[] otherTextures)
     {
@@ -66,7 +68,7 @@ sealed class Batch(CanonicalShader shader, Polygon polygon, Scissor? scissor, ob
         return true;
     }
 
-    public void Add(float[] floats, float x, float y, float order, Area area)
+    public void Add(float[] floats, float x, float y, float order, Area area, ViewNode view, BufferedDraw draw, bool hidden)
     {
         if ((Count + 1) * stride > data.Length)
             Array.Resize(ref data, data.Length * 2);
@@ -78,6 +80,7 @@ sealed class Batch(CanonicalShader shader, Polygon polygon, Scissor? scissor, ob
         data[start + floats.Length + 2] = order;
         Bounds = Count == 0 ? area : Bounds.Union(area);
         areas.Add(area);
+        owners.Add((view, draw, hidden));
         Count++;
     }
 
@@ -125,7 +128,7 @@ sealed class BatchStore(CanonicalShader shader, Polygon polygon, object[] textur
             {
                 var value = data[i * stride + column];
                 if (isDepth)
-                    value *= depthScale;
+                    value = batch.Owners[i].Hidden ? hiddenDepth : value * depthScale;
                 if (target[i] != value)
                     target[i] = value;
             }
@@ -136,6 +139,18 @@ sealed class BatchStore(CanonicalShader shader, Polygon polygon, object[] textur
             depth[i] = hiddenDepth;
         used = batch.Count;
     }
+
+    /// <summary>
+    /// Write a float of a row without a new composition.
+    /// </summary>
+    public void Write(int row, int column, float value)
+        => columns[column][row] = value;
+
+    /// <summary>
+    /// Show or hide a row keeping its depth.
+    /// </summary>
+    public void Show(BufferRow row, bool visible)
+        => columns[^1][row.Row] = visible ? row.Depth : hiddenDepth;
 
     public void Draw()
         => shader.Render.TryInvoke(null, args, out _);
@@ -186,9 +201,10 @@ public static class Scene
     const int idleLimit = 240;
 
     readonly record struct StoreKey(CanonicalShader Shader, Polygon Polygon, int Index, string Textures);
-    readonly record struct Deferred(ViewNode View, float X, float Y);
+    readonly record struct Deferred(ViewNode View, float X, float Y, bool Hidden);
 
     static readonly HashSet<ViewNode> dirty = [];
+    static readonly HashSet<IBufferUpdate> updates = [];
     static readonly HashSet<ViewNode> mounted = [];
     static readonly List<ViewNode> ticking = [];
     static readonly List<Batch> batches = [];
@@ -281,6 +297,22 @@ public static class Scene
         RequestFrame();
     }
 
+    /// <summary>
+    /// Schedule the update of a buffered value for the next frame.
+    /// </summary>
+    internal static void QueueUpdate(IBufferUpdate update)
+    {
+        lock (updates)
+            updates.Add(update);
+        RequestFrame();
+    }
+
+    /// <summary>
+    /// Get if the rows recorded at a composition are still the ones on the GPU.
+    /// </summary>
+    internal static bool Composed(int compositionId)
+        => compositionId == CompositionId && !compositionDirty;
+
     internal static void MarkComposition()
     {
         compositionDirty = true;
@@ -348,6 +380,7 @@ public static class Scene
         EvaluateEvents();
         RunTicks();
         RunPaints();
+        RunUpdates();
 
         if (compositionDirty)
         {
@@ -421,6 +454,44 @@ public static class Scene
         RequestFrame();
     }
 
+    static void RunUpdates()
+    {
+        IBufferUpdate[] pending;
+        lock (updates)
+        {
+            if (updates.Count == 0)
+                return;
+
+            pending = [ ..updates ];
+            updates.Clear();
+        }
+
+        foreach (var update in pending)
+            Guard(update.View, update.Update);
+    }
+
+    /// <summary>
+    /// Show or hide the rows of a view and of its children after its condition changed.
+    /// </summary>
+    internal static void Conceal(ViewNode view)
+    {
+        if (!Composed(view.ComposedAt))
+            return;
+
+        Conceal(view, (view.ParentNode?.Concealed ?? false) || !view.Shown);
+    }
+
+    static void Conceal(ViewNode view, bool hidden)
+    {
+        view.Concealed = hidden;
+        foreach (var row in view.Rows)
+            row.Store.Show(row, !hidden && (row.Draw?.Shown ?? true));
+
+        foreach (var op in view.PaintOps.Ops)
+            if (op.Kind == PaintOpKind.Child && op.Child.ComposedAt == view.ComposedAt)
+                Conceal(op.Child, hidden || !op.Child.Shown);
+    }
+
     /// <summary>
     /// Turn the paint lists into ordered batches.
     /// </summary>
@@ -436,12 +507,12 @@ public static class Scene
         {
             if (root.Mounted && !root.Painted)
                 Guard(root, root.Repaint);
-            Emit(root, root.LocalXValue, root.LocalYValue, null);
+            Emit(root, root.LocalXValue, root.LocalYValue, null, !root.Shown);
 
             foreach (var layer in layers)
             {
                 for (int i = 0; i < layer.Count; i++)
-                    Emit(layer[i].View, layer[i].X, layer[i].Y, null);
+                    Emit(layer[i].View, layer[i].X, layer[i].Y, null, layer[i].Hidden);
                 layer.Clear();
             }
         }
@@ -449,9 +520,11 @@ public static class Scene
         Upload();
     }
 
-    static void Emit(ViewNode view, float x, float y, Scissor? scissor)
+    static void Emit(ViewNode view, float x, float y, Scissor? scissor, bool hidden)
     {
         view.ComposedAt = CompositionId;
+        view.Concealed = hidden;
+        view.Rows.Clear();
         float offsetX = 0, offsetY = 0;
         var own = view.HasArea ? view.MeasureArea() : view.PaintOps.GetOwnBounds();
         regions.Add(new HitRegion(view, own.Move(x, y), scissor));
@@ -461,7 +534,12 @@ public static class Scene
             switch (op.Kind)
             {
                 case PaintOpKind.Draw:
-                    AddInstance(op, x, y, scissor);
+                    AddInstance(op.Shader, op.Polygon, op.Floats, op.Textures, op.Area,
+                        x + op.OriginX, y + op.OriginY, x, y, scissor, view, null, hidden);
+                    break;
+
+                case PaintOpKind.Buffered:
+                    AddBuffered(op.Buffer, x, y, scissor, view, hidden);
                     break;
 
                 case PaintOpKind.Clip:
@@ -482,21 +560,41 @@ public static class Scene
                     child.ParentOffsetY = offsetY;
                     var childX = x + offsetX + child.LocalXValue;
                     var childY = y + offsetY + child.LocalYValue;
+                    var childHidden = hidden || !child.Shown;
                     if (child.ViewLayer > view.ViewLayer)
-                        layers[(int)child.ViewLayer].Add(new Deferred(child, childX, childY));
+                        layers[(int)child.ViewLayer].Add(new Deferred(child, childX, childY, childHidden));
                     else
                     {
                         child.ViewLayer = view.ViewLayer;
-                        Emit(child, childX, childY, scissor);
+                        Emit(child, childX, childY, scissor, childHidden);
                     }
                     break;
             }
         }
     }
 
-    static void AddInstance(in PaintOp op, float x, float y, Scissor? scissor)
+    static void AddBuffered(BufferedDraw draw, float x, float y, Scissor? scissor, ViewNode view, bool hidden)
     {
-        var area = op.Area.Move(x, y);
+        draw.ComposedAt = CompositionId;
+        draw.Rows.Clear();
+        hidden |= !draw.Shown;
+
+        if (draw.Shape is Polygon polygon)
+        {
+            AddInstance(draw.Definition, polygon, draw.Floats, draw.Textures, Geometry.Bounds(polygon),
+                x, y, x, y, scissor, view, draw, hidden);
+            return;
+        }
+
+        foreach (var glyph in ((TextRun)draw.Shape).Glyphs)
+            AddInstance(draw.Definition, glyph.Polygon, draw.Floats, draw.Textures, glyph.Bounds.Move(glyph.X, glyph.Y),
+                x + glyph.X, y + glyph.Y, x, y, scissor, view, draw, hidden);
+    }
+
+    static void AddInstance(ShaderDefinition definition, Polygon polygon, float[] floats, object[] textures, Area bounds,
+        float originX, float originY, float x, float y, Scissor? scissor, ViewNode view, BufferedDraw draw, bool hidden)
+    {
+        var area = bounds.Move(x, y);
         if (scissor is Scissor limit)
         {
             area = area.Intersect(limit.Area);
@@ -504,18 +602,18 @@ public static class Scene
                 return;
         }
 
-        var shader = op.Shader.Resolve(op.Polygon, op.Textures);
-        var batch = FindBatch(shader, op.Polygon, scissor, op.Textures, area);
+        var shader = definition.Resolve(polygon, textures);
+        var batch = FindBatch(shader, polygon, scissor, textures, area);
         if (batch is null)
         {
-            batch = new Batch(shader, op.Polygon, scissor, op.Textures, op.Floats.Length + 3)
+            batch = new Batch(shader, polygon, scissor, textures, floats.Length + 3)
             {
-                Definition = op.Shader
+                Definition = definition
             };
             batches.Add(batch);
         }
 
-        batch.Add(op.Floats, x + op.OriginX, y + op.OriginY, ++order, area);
+        batch.Add(floats, originX, originY, ++order, area, view, draw, hidden);
     }
 
     /// <summary>
@@ -559,12 +657,29 @@ public static class Scene
             store.IdleFrames = 0;
             store.Upload(batch, depthScale);
             draws.Add((store, batch.Scissor));
+            Record(store, batch, depthScale);
         }
 
         foreach (var (key, store) in stores.Where(s => s.Value.IdleFrames > idleLimit).ToArray())
         {
             store.Dispose();
             stores.Remove(key);
+        }
+    }
+
+    /// <summary>
+    /// Store on each view and buffered draw the rows it got on a store.
+    /// </summary>
+    static void Record(BatchStore store, Batch batch, float depthScale)
+    {
+        var data = batch.Data;
+        var stride = batch.Stride;
+        for (int i = 0; i < batch.Count; i++)
+        {
+            var (view, draw, _) = batch.Owners[i];
+            var row = new BufferRow(store, i, data[i * stride + stride - 1] * depthScale, draw);
+            view.Rows.Add(row);
+            draw?.Rows.Add(row);
         }
     }
 
@@ -598,6 +713,7 @@ public static class Scene
         batches.Clear();
         ShaderDefinition.Clear();
         CanonicalShader.Clear();
+        BufferCompiler.Clear();
         compositionDirty = true;
     }
 }

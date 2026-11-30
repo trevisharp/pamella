@@ -3,6 +3,7 @@
  */
 using System;
 using System.Threading;
+using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using System.Collections.Generic;
 
@@ -90,6 +91,20 @@ public interface View : INode
             Self.AddPaint(() => Self.PaintChild(child));
         else Self.PaintChild(child);
     }
+
+    /// <summary>
+    /// Register inside Design a shader call whose values live on the buffers. A change of a value
+    /// rewrites only its position, without Paint or composition.
+    /// </summary>
+    [OverloadResolutionPriority(2)]
+    void Paint<TShader>(Expression<Func<BufferValues<TShader>>> values, Func<bool> when = null)
+        => Self.AddBuffered(values, when);
+
+    /// <summary>
+    /// Register inside Design a child view shown only while a condition holds.
+    /// </summary>
+    void Paint(View child, Func<bool> when)
+        => Self.AddConditional(child, when);
 
     /// <summary>
     /// Paint many child views at this point of the paint order, or register them inside Design.

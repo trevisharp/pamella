@@ -16,7 +16,8 @@ enum PaintOpKind
     Draw,
     Clip,
     Offset,
-    Child
+    Child,
+    Buffered
 }
 
 /// <summary>
@@ -33,6 +34,7 @@ struct PaintOp
     public float OriginX;
     public float OriginY;
     public ViewNode Child;
+    public BufferedDraw Buffer;
 }
 
 /// <summary>
@@ -85,6 +87,12 @@ sealed class PaintList
             AddDraw(shader, glyph.Polygon, floats, textures, x + glyph.X, y + glyph.Y, glyph.Bounds);
     }
 
+    /// <summary>
+    /// Record a shader call whose values live on the buffers.
+    /// </summary>
+    public void AddBuffered(BufferedDraw draw)
+        => Ops.Add(new PaintOp { Kind = PaintOpKind.Buffered, Buffer = draw });
+
     public void AddClip(Area area)
         => Ops.Add(new PaintOp { Kind = PaintOpKind.Clip, Area = area });
 
@@ -107,6 +115,10 @@ sealed class PaintList
             {
                 case PaintOpKind.Draw:
                     result = result.Union(op.Area);
+                    break;
+
+                case PaintOpKind.Buffered:
+                    result = result.Union(op.Buffer.Area);
                     break;
 
                 case PaintOpKind.Offset:
@@ -135,6 +147,8 @@ sealed class PaintList
         foreach (var op in Ops)
             if (op.Kind == PaintOpKind.Draw)
                 result = result.Union(op.Area);
+            else if (op.Kind == PaintOpKind.Buffered)
+                result = result.Union(op.Buffer.Area);
         return result;
     }
 }
