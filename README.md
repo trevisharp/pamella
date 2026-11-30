@@ -205,6 +205,17 @@ public interface Cell : View
 
 `when:` shows or hides a buffered draw or a child view by its depth, keeping its place in the paint order. A hidden child keeps its area and does not receive events.
 
+```cs
+void Design()
+{
+    shared("selection", () => Selected);    // every Cell with this key has the same Selected
+    shared(() => Row, () => Hover);          // the Cells with the same Row share Hover
+    Paint(() => buffer(Face, Rect(30, 30), Hover || Selected ? HoverColor : Color, 1f));
+}
+```
+
+`shared(key, () => Property)` makes the views of the same type with the same key use one value for the property: changing it on one view changes it on all, also in events and in `Behaviour`. The key is a value, or a function whose result defines the group.
+
 ### Draw children, clip and scroll
 
 ```cs
@@ -279,6 +290,7 @@ Mouse events go to the view in front of the cursor and bubble to the parents unt
 
  - ![](https://img.shields.io/badge/new-green) `Paint(() => buffer(shader, ...))` keeps shader values on the buffers and updates only what changed, without `Paint` or composition.
  - ![](https://img.shields.io/badge/new-green) `when:` on `Paint` to show or hide a buffered draw or a child view, and `random()`.
+ - ![](https://img.shields.io/badge/new-green) `shared(key, () => Property)` shares a property among the views of a type with the same key.
  - ![](https://img.shields.io/badge/new-green) `Paint(child)` and `Paint(shader)` inside Design, and every `Paint` in Design adds a step in order.
  - ![](https://img.shields.io/badge/update-blue) Shader arguments are checked when they are filled.
 
