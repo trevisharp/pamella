@@ -10,14 +10,21 @@ using static Pamella.Utils;
 
 public interface Card : View
 {
-    dynamic Shader { get; set; }
-    Polygon Shape { get; set; }
+    Shader<Polygon> Shader { get; set; }
+    [Private] Polygon Shape { get; set; }
     [Default(5)] float Radius { get; set; }
     [Default(60)] float Width { get; set; } 
     [Default(40)] float Height { get; set; }
 
     void Design()
     {
-        Bind(() => Shape == Polygons.Polar(t => t));
+        bind(() => Shape == Shapes.RoundRect(Width, Height, Radius));
+
+        Shader ??= shader(() => {
+            color = (.6, .6, .6, 1f);
+            fill();
+        });
+
+        Paint(() => buffer(Shader, Shape));
     }
 }
