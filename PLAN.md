@@ -1426,6 +1426,7 @@ de cada view.
 | **D38** | a pintura é registrada no `Design` com `Paint(() => ...)`; o método `void Paint()` vira erro PM003 (Pamella-018) | nova |
 | **D39** | shaders e canvas passados entre views são `Shader<...>`/`Canvas<...>` com os tipos de C# (`Polygon`, `float`, `Vec4`); o `dynamic` de `shader(...)` vira o tipado na atribuição, validado em execução, e `shader(x)` volta ao `dynamic` para preencher parte dos argumentos (Pamella-018) | nova |
 | **D40** | no `Design`, cada `Paint(...)` acrescenta um passo, na ordem: `Paint(() => ...)`, `Paint(child)` e `Paint(shader)` completo; na herança a base pinta antes (Pamella-019) | substitui o "último vence" da D38 |
+| **D41** | no `Design`, `Paint(() => buffer(shader, ...), when: ...)` guarda os valores do shader nos buffers: cada argumento é reavaliado sozinho quando uma box que ele lê muda e reescreve só a sua posição, sem `Paint` nem `Compose`; trocar shader, polígono ou textura recompõe; `when:` (também em `Paint(child, when:)`) esconde pela profundidade; `shared(chave, () => Prop)` divide a box entre as views do mesmo tipo com a mesma chave (Pamella-020) | o shader entra no `buffer(...)` porque o `Design` roda antes dos argumentos |
 
 ### 14.2 Abertas
 
