@@ -214,6 +214,28 @@ sealed class ShaderApplication : DrawingResource
         if (!complete || PaintList.Current is null)
             return new ShaderApplication(definition, filled);
 
+        var (floats, textures) = Values(filled);
+        if (filled[0] is TextRun text)
+            PaintList.Current.AddText(definition, text, floats, textures, 0, 0);
+        else PaintList.Current.AddDraw(definition, (Polygon)filled[0], floats, textures);
+        return null;
+    }
+
+    /// <summary>
+    /// Get the shape, the floats and the textures of a call with all the remaining arguments.
+    /// </summary>
+    internal (ShaderDefinition Definition, object Shape, float[] Floats, object[] Textures) Resolve(object[] args)
+    {
+        var filled = Fill(args);
+        if (Array.IndexOf(filled, empty) >= 0)
+            throw new ArgumentException("buffer(...) needs every argument of the shader.");
+
+        var (floats, textures) = Values(filled);
+        return (definition, filled[0], floats, textures);
+    }
+
+    (float[] Floats, object[] Textures) Values(object[] filled)
+    {
         var floats = new float[definition.FloatCount];
         var textures = new object[definition.TextureSlots.Length - definition.FloatCount];
         int floatIndex = 0, textureIndex = 0;
@@ -224,10 +246,7 @@ sealed class ShaderApplication : DrawingResource
             else floats[floatIndex++] = (float)filled[i + 1];
         }
 
-        if (filled[0] is TextRun text)
-            PaintList.Current.AddText(definition, text, floats, textures, 0, 0);
-        else PaintList.Current.AddDraw(definition, (Polygon)filled[0], floats, textures);
-        return null;
+        return (floats, textures);
     }
 
     object[] Fill(object[] args)
