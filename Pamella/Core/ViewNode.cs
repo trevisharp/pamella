@@ -33,6 +33,7 @@ public abstract partial class ViewNode : Node
     CancellationTokenSource loadSource;
     readonly List<Action> paints = [];
     readonly List<IDisposable> retained = [];
+    readonly List<SharedLink> links = [];
     HashSet<INotifyBox> paintReads = [];
     bool designing;
     IBox<float, float> localX, localY;
@@ -197,6 +198,9 @@ public abstract partial class ViewNode : Node
         foreach (var item in retained)
             item.Dispose();
         retained.Clear();
+        foreach (var link in links)
+            link.Dispose();
+        links.Clear();
         try
         {
             CallDesign();
@@ -230,6 +234,15 @@ public abstract partial class ViewNode : Node
             PaintOps.AddBuffered(draw);
         });
         retained.Add(draw);
+    }
+
+    internal void AddShared<T>(string property, Func<object> key)
+    {
+        if (!designing)
+            throw new InvalidOperationException(
+                $"{Name(this)} called shared(...) outside Design. Share the property inside Design.");
+
+        links.Add(new SharedLink<T>(this, property, key));
     }
 
     internal void AddConditional(View view, Func<bool> when)
@@ -327,6 +340,8 @@ public abstract partial class ViewNode : Node
         {
             WireInvalidation();
             WatchPosition();
+            foreach (var link in links)
+                link.Join();
 
             Events = new ViewEvents();
             Behaving = this;
@@ -472,6 +487,8 @@ public abstract partial class ViewNode : Node
         cleanups.Clear();
         foreach (var item in retained)
             item.Dispose();
+        foreach (var link in links)
+            link.Dispose();
         base.Unload();
 
         foreach (var child in children.ToArray())

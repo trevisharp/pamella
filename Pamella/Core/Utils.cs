@@ -2,6 +2,7 @@
  * Date:    18/11/2026
  */
 using System;
+using System.Reflection;
 using System.Linq.Expressions;
 
 using Radiance;
@@ -149,6 +150,33 @@ public static class Utils
     /// </summary>
     public static Bindable<T> bind<T>(Expression<Func<T>> source)
         => new(source);
+
+    /// <summary>
+    /// Share a property among the views of this type with the same key. Call it inside Design.
+    /// </summary>
+    public static void shared<T>(object key, Expression<Func<T>> property)
+        => Share(property, () => key);
+
+    /// <summary>
+    /// Share a property among the views of this type with the same value of the key. Call it inside Design.
+    /// </summary>
+    public static void shared<TKey, T>(Func<TKey> key, Expression<Func<T>> property)
+    {
+        ArgumentNullException.ThrowIfNull(key, nameof(key));
+        Share(property, () => key());
+    }
+
+    static void Share<T>(Expression<Func<T>> property, Func<object> key)
+    {
+        ArgumentNullException.ThrowIfNull(property, nameof(property));
+        var view = ViewNode.Owner
+            ?? throw new InvalidOperationException("shared(...) can only be used inside Design.");
+        if (property.Body is not MemberExpression { Member: PropertyInfo info, Expression: var target }
+            || target?.Type.IsAssignableFrom(view.GetType()) != true)
+            throw new ArgumentException("shared(...) expects a property of the view, as () => Hover.", nameof(property));
+
+        view.AddShared<T>(info.Name, key);
+    }
 
     /// <summary>
     /// Make the current view the owner of a resource, released when the view is released.
