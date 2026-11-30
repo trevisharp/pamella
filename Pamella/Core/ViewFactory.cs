@@ -140,6 +140,7 @@ public static class ViewFactory
     /// </summary>
     public static void Bind<T>(View view, Type owner, string property, Expression<Func<T>> source)
     {
+        LocalBinds.Consume(source);
         var info = owner.GetProperty(property);
         var body = source.Body.RemoveTypeCast();
         if (body is MemberExpression { Member: PropertyInfo member } && ViewPropertyLink.IsViewProperty(member))
@@ -171,6 +172,12 @@ public static class ViewFactory
 
     static IDisposable CreateComputed<T>(Func<object> function)
         => new ComputedBox<T>(() => (T)function());
+
+    /// <summary>
+    /// Get if a property got a binding inside Design, which a default value must not replace.
+    /// </summary>
+    public static bool IsLocal(View view, string property)
+        => ((ViewNode)(object)view).IsLocal(property);
 
     static bool Same<T>(T left, T right)
         => EqualityComparer<T>.Default.Equals(left, right);

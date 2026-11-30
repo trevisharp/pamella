@@ -567,6 +567,6 @@ public class ViewGenerator : IIncrementalGenerator
         code.AppendLine($"            global::Pamella.ViewFactory.MarkArgument(view, \"{name}\");");
         code.AppendLine("        }");
         if (value is not null)
-            code.AppendLine($"        else view.{name} = {value};");
+            code.AppendLine($"        else if (!global::Pamella.ViewFactory.IsLocal(view, \"{name}\")) view.{name} = {value};");
     }
 }

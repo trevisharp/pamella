@@ -149,7 +149,10 @@ public static class Utils
     /// Bind a constructor argument to a expression.
     /// </summary>
     public static Bindable<T> bind<T>(Expression<Func<T>> source)
-        => new(source);
+    {
+        LocalBinds.Register(source);
+        return new(source);
+    }
 
     /// <summary>
     /// Share a property among the views of this type with the same key. Call it inside Design.

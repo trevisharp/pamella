@@ -48,6 +48,7 @@ public readonly struct Bindable<T> : IBindable
     /// </summary>
     public void ApplyTo(View view, Type owner, string property)
     {
+        LocalBinds.Consume(Source);
         var info = owner.GetProperty(property);
         if (HasValue)
             info.SetValue(view, Value);
@@ -64,12 +65,16 @@ public readonly struct Bindable<T> : IBindable
 sealed class ComputedBox<T> : IBox<T>, INotifyBox, IDisposable
 {
     readonly Func<T> function;
+    readonly Action<T> replace;
     HashSet<INotifyBox> reads = [];
     T value;
     bool stale = true;
 
-    public ComputedBox(Func<T> function)
-        => this.function = function;
+    public ComputedBox(Func<T> function, Action<T> replace = null)
+    {
+        this.function = function;
+        this.replace = replace;
+    }
 
     public event Action Changed;
 
@@ -84,7 +89,12 @@ sealed class ComputedBox<T> : IBox<T>, INotifyBox, IDisposable
     }
 
     public void Place(T value)
-        => throw new InvalidOperationException("A computed binding cannot receive values.");
+    {
+        if (replace is null)
+            throw new InvalidOperationException("A computed binding cannot receive values.");
+
+        replace(value);
+    }
 
     public void Dispose()
     {

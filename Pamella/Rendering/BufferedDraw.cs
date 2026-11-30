@@ -277,8 +277,16 @@ static class BufferCompiler
             || call.Method.Name != nameof(Utils.buffer))
             throw new ArgumentException("Paint expects the values as () => buffer(shader, ...).", nameof(values));
 
+        return Compile(call.Arguments);
+    }
+
+    /// <summary>
+    /// Get a function for each expression, compiled once for each call site.
+    /// </summary>
+    public static Func<object>[] Compile(IEnumerable<Expression> expressions)
+    {
         var parameterizer = new Parameterizer();
-        var bodies = call.Arguments.Select(parameterizer.Visit).ToArray();
+        var bodies = expressions.Select(parameterizer.Visit).ToArray();
         var key = string.Join("\n", bodies.Select(body => body.ToString()));
         var types = parameterizer.Types.ToArray();
 

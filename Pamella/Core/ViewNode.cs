@@ -34,6 +34,8 @@ public abstract partial class ViewNode : Node
     readonly List<Action> paints = [];
     readonly List<IDisposable> retained = [];
     readonly List<SharedLink> links = [];
+    readonly List<LambdaExpression> designBinds = [];
+    readonly HashSet<string> locals = [];
     HashSet<INotifyBox> paintReads = [];
     bool designing;
     IBox<float, float> localX, localY;
@@ -201,9 +203,14 @@ public abstract partial class ViewNode : Node
         foreach (var link in links)
             link.Dispose();
         links.Clear();
+        designBinds.Clear();
+        locals.Clear();
         try
         {
             CallDesign();
+            designing = false;
+            foreach (var source in designBinds)
+                LocalBinds.Apply(this, source);
         }
         finally
         {
@@ -213,6 +220,15 @@ public abstract partial class ViewNode : Node
     }
 
     internal bool Designing => designing;
+
+    internal void AddDesignBind(LambdaExpression source)
+        => designBinds.Add(source);
+
+    internal void MarkLocal(string property)
+        => locals.Add(property);
+
+    internal bool IsLocal(string property)
+        => locals.Contains(property);
 
     internal void AddPaint(Action function)
     {
