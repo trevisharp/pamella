@@ -49,6 +49,7 @@ sealed class ShaderDefinition
 
     readonly Delegate original;
     readonly Delegate wrapped;
+    readonly Dictionary<ShapeDefinition, ShaderDefinition> shaped = [];
     Render direct;
     CanonicalShader canonical;
 
@@ -96,6 +97,27 @@ sealed class ShaderDefinition
     }
 
     public static void Clear() => definitions.Clear();
+
+    /// <summary>
+    /// Get the definition that moves the points with a shape before this shader.
+    /// </summary>
+    public ShaderDefinition With(ShapeDefinition shape)
+    {
+        if (!shaped.TryGetValue(shape, out var definition))
+            shaped[shape] = definition = new ShaderDefinition(ShapeComposer.Compose(original, shape));
+        return definition;
+    }
+
+    /// <summary>
+    /// Get the draw of a shader over a polygon. A shape becomes its geometry, and its values follow the floats.
+    /// </summary>
+    public (ShaderDefinition Definition, Polygon Polygon, float[] Floats) Over(Polygon polygon, float[] floats)
+    {
+        if (polygon is not ParametricPolygon parametric)
+            return (this, polygon, floats);
+
+        return (With(parametric.Shape), parametric.Shape.Geometry, [ ..floats, ..parametric.Values ]);
+    }
 
     /// <summary>
     /// Get if a delegate does not hold data of its creation.

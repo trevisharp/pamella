@@ -110,6 +110,7 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
     public float[] Floats { get; private set; }
     public object[] Textures { get; private set; }
     public Area Area { get; private set; }
+    public Area ComposedArea { get; set; }
     public bool Shown { get; private set; } = true;
     public int ComposedAt { get; set; } = -1;
     public List<BufferRow> Rows { get; } = [];
@@ -166,18 +167,21 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
                 : "buffer(...) needs a shader created by shader(...).");
         var (definition, shape, floats, textures) = application.Resolve(
             arguments.Select(argument => argument.Value).ToArray());
+        var area = Bounds(shape);
+        if (shape is Polygon polygon)
+            (definition, shape, floats) = definition.Over(polygon, floats);
 
         var reshaped = definition != Definition
             || !ReferenceEquals(shape, Shape)
-            || !textures.SequenceEqual(Textures ?? []);
+            || !textures.SequenceEqual(Textures ?? [])
+            || Definition is not null && ComposedArea.Union(area) != ComposedArea;
         Definition = definition;
         Floats = floats;
         Textures = textures;
-        if (reshaped)
-        {
-            Shape = shape;
-            Area = Bounds(shape);
-        }
+        Shape = shape;
+        Area = area;
+        if (!reshaped)
+            Scene.Move(view);
         return reshaped;
     }
 

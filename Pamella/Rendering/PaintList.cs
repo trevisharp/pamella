@@ -52,15 +52,19 @@ sealed class PaintList
     /// Record a shader call at the origin of the view.
     /// </summary>
     public void AddDraw(ShaderDefinition shader, Polygon polygon, float[] floats, object[] textures)
-        => Ops.Add(new PaintOp
+    {
+        var area = Geometry.Bounds(polygon);
+        (shader, polygon, floats) = shader.Over(polygon, floats);
+        Ops.Add(new PaintOp
         {
             Kind = PaintOpKind.Draw,
             Shader = shader,
             Polygon = polygon,
             Floats = floats,
             Textures = textures,
-            Area = Geometry.Bounds(polygon)
+            Area = area
         });
+    }
 
     /// <summary>
     /// Record a shader call moved inside the view, with known bounds.
@@ -199,7 +203,7 @@ static class Geometry
     /// Get the region covered by a polygon.
     /// </summary>
     public static Area Bounds(Polygon polygon)
-        => (Area)bounds.GetValue(polygon, static p =>
+        => polygon is ParametricPolygon parametric ? parametric.Area : (Area)bounds.GetValue(polygon, static p =>
         {
             var data = p.GetBufferData();
             float left = float.MaxValue, bottom = float.MaxValue;

@@ -134,6 +134,54 @@ public static class Utils
         => min + Random.Shared.NextSingle() * (max - min);
 
     /// <summary>
+    /// Create a shape that moves the points of a shared geometry on the GPU. The bounds are computed on the CPU.
+    /// </summary>
+    public static Shape<float> shape(Action<val> transform, Polygon geometry, Func<float, Area> bounds)
+    {
+        ArgumentNullException.ThrowIfNull(transform, nameof(transform));
+        ArgumentNullException.ThrowIfNull(geometry, nameof(geometry));
+        ArgumentNullException.ThrowIfNull(bounds, nameof(bounds));
+        var definition = new ShapeDefinition(transform, geometry, values => bounds(values[0]), 1);
+        return (a1) => new ParametricPolygon(definition, [ a1 ]);
+    }
+
+    /// <summary>
+    /// Create a shape that moves the points of a shared geometry on the GPU. The bounds are computed on the CPU.
+    /// </summary>
+    public static Shape<float, float> shape(Action<val, val> transform, Polygon geometry, Func<float, float, Area> bounds)
+    {
+        ArgumentNullException.ThrowIfNull(transform, nameof(transform));
+        ArgumentNullException.ThrowIfNull(geometry, nameof(geometry));
+        ArgumentNullException.ThrowIfNull(bounds, nameof(bounds));
+        var definition = new ShapeDefinition(transform, geometry, values => bounds(values[0], values[1]), 2);
+        return (a1, a2) => new ParametricPolygon(definition, [ a1, a2 ]);
+    }
+
+    /// <summary>
+    /// Create a shape that moves the points of a shared geometry on the GPU. The bounds are computed on the CPU.
+    /// </summary>
+    public static Shape<float, float, float> shape(Action<val, val, val> transform, Polygon geometry, Func<float, float, float, Area> bounds)
+    {
+        ArgumentNullException.ThrowIfNull(transform, nameof(transform));
+        ArgumentNullException.ThrowIfNull(geometry, nameof(geometry));
+        ArgumentNullException.ThrowIfNull(bounds, nameof(bounds));
+        var definition = new ShapeDefinition(transform, geometry, values => bounds(values[0], values[1], values[2]), 3);
+        return (a1, a2, a3) => new ParametricPolygon(definition, [ a1, a2, a3 ]);
+    }
+
+    /// <summary>
+    /// Create a shape that moves the points of a shared geometry on the GPU. The bounds are computed on the CPU.
+    /// </summary>
+    public static Shape<float, float, float, float> shape(Action<val, val, val, val> transform, Polygon geometry, Func<float, float, float, float, Area> bounds)
+    {
+        ArgumentNullException.ThrowIfNull(transform, nameof(transform));
+        ArgumentNullException.ThrowIfNull(geometry, nameof(geometry));
+        ArgumentNullException.ThrowIfNull(bounds, nameof(bounds));
+        var definition = new ShapeDefinition(transform, geometry, values => bounds(values[0], values[1], values[2], values[3]), 4);
+        return (a1, a2, a3, a4) => new ParametricPolygon(definition, [ a1, a2, a3, a4 ]);
+    }
+
+    /// <summary>
     /// Create a drawing function. A Graphics parameter is filled by the paint context.
     /// </summary>
     public static dynamic canvas(Delegate function)

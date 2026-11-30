@@ -471,6 +471,22 @@ public static class Scene
     }
 
     /// <summary>
+    /// Update the region of a view whose buffered area changed without a new composition.
+    /// </summary>
+    internal static void Move(ViewNode view)
+    {
+        if (!Composed(view.ComposedAt) || view.HasArea || view.Region >= regions.Count)
+            return;
+
+        var region = regions[view.Region];
+        if (region.View != view)
+            return;
+
+        var own = view.PaintOps.GetOwnBounds();
+        regions[view.Region] = region with { Area = own.Move(view.ComposedX, view.ComposedY) };
+    }
+
+    /// <summary>
     /// Show or hide the rows of a view and of its children after its condition changed.
     /// </summary>
     internal static void Conceal(ViewNode view)
@@ -527,6 +543,9 @@ public static class Scene
         view.Rows.Clear();
         float offsetX = 0, offsetY = 0;
         var own = view.HasArea ? view.MeasureArea() : view.PaintOps.GetOwnBounds();
+        view.Region = regions.Count;
+        view.ComposedX = x;
+        view.ComposedY = y;
         regions.Add(new HitRegion(view, own.Move(x, y), scissor));
 
         foreach (var op in view.PaintOps.Ops)
@@ -576,12 +595,13 @@ public static class Scene
     static void AddBuffered(BufferedDraw draw, float x, float y, Scissor? scissor, ViewNode view, bool hidden)
     {
         draw.ComposedAt = CompositionId;
+        draw.ComposedArea = draw.Area;
         draw.Rows.Clear();
         hidden |= !draw.Shown;
 
         if (draw.Shape is Polygon polygon)
         {
-            AddInstance(draw.Definition, polygon, draw.Floats, draw.Textures, Geometry.Bounds(polygon),
+            AddInstance(draw.Definition, polygon, draw.Floats, draw.Textures, draw.Area,
                 x, y, x, y, scissor, view, draw, hidden);
             return;
         }

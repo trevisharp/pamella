@@ -48,6 +48,9 @@ public abstract partial class ViewNode : Node
     internal ViewEvents Events { get; private set; }
     internal Layer ViewLayer { get; set; }
     internal int ComposedAt { get; set; } = -1;
+    internal int Region { get; set; } = -1;
+    internal float ComposedX { get; set; }
+    internal float ComposedY { get; set; }
     internal float ParentOffsetX { get; set; }
     internal float ParentOffsetY { get; set; }
     internal bool Shown { get; set; } = true;
