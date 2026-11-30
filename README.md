@@ -129,6 +129,28 @@ public interface Counter : View
 
 `bind(() => Property)` links the two properties in both ways. Other expressions, like the interpolated string, are computed and flow from the parent to the child.
 
+### Bind values inside the view
+
+```cs
+public interface Card : View
+{
+    [Default(60)] float Width { get; set; }
+    [Default(40)] float Height { get; set; }
+    Polygon Shape { get; set; }
+    string Text { get; set; }
+
+    void Design()
+    {
+        bind(() => Shape == RoundRect(Width, Height));   // computed when read, again only after a change
+        bind(() => Text == Model.Name);                  // linked in both ways
+    }
+
+    static Polygon RoundRect(float width, float height) => Rect(width, height);
+}
+```
+
+A `bind(() => A == B)` inside `Design` that is not sent to a view binds a property of the view itself. When `B` is a property, or `+`, `-`, `*` and `/` over properties and constants, the two sides stay linked in both ways. Anything else, like a function call, is computed only when read and again only after a property it read changes, also inside the functions it calls. A pure function that receives the properties is the clearest form. An argument from the parent replaces the bind of the view, and a default value does not.
+
 ### Type the shaders
 
 ```cs
@@ -291,6 +313,7 @@ Mouse events go to the view in front of the cursor and bubble to the parents unt
  - ![](https://img.shields.io/badge/new-green) `Paint(() => buffer(shader, ...))` keeps shader values on the buffers and updates only what changed, without `Paint` or composition.
  - ![](https://img.shields.io/badge/new-green) `when:` on `Paint` to show or hide a buffered draw or a child view, and `random()`.
  - ![](https://img.shields.io/badge/new-green) `shared(key, () => Property)` shares a property among the views of a type with the same key.
+ - ![](https://img.shields.io/badge/new-green) `bind(() => A == B)` inside `Design` binds a property of the view, computed with cache or linked in both ways.
  - ![](https://img.shields.io/badge/new-green) `Paint(child)` and `Paint(shader)` inside Design, and every `Paint` in Design adds a step in order.
  - ![](https://img.shields.io/badge/update-blue) Shader arguments are checked when they are filled.
 
