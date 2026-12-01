@@ -7,6 +7,7 @@ using System.Linq.Expressions;
 using System.Collections.Generic;
 
 using Blindness.Bind;
+using Radiance.Shaders;
 using Radiance.Bufferings;
 
 namespace Pamella;
@@ -17,6 +18,34 @@ namespace Pamella;
 public sealed class BufferValues<TShader>
 {
     BufferValues() { }
+}
+
+/// <summary>
+/// Represents a call of a buffered shader. Used only inside Show(() => ...).
+/// </summary>
+public abstract class BufferedShaderCall
+{
+    private protected BufferedShaderCall() { }
+}
+
+/// <summary>
+/// Represents the shader behind a BufferedShader, read again on each evaluation.
+/// </summary>
+sealed class BufferedSource(Func<object> shader)
+{
+    public object Shader() => shader();
+
+    public BufferedShaderCall Call() => throw Outside();
+    public BufferedShaderCall Call<T1>(T1 a1) => throw Outside();
+    public BufferedShaderCall Call<T1, T2>(T1 a1, T2 a2) => throw Outside();
+    public BufferedShaderCall Call<T1, T2, T3>(T1 a1, T2 a2, T3 a3) => throw Outside();
+    public BufferedShaderCall Call<T1, T2, T3, T4>(T1 a1, T2 a2, T3 a3, T4 a4) => throw Outside();
+    public BufferedShaderCall Call<T1, T2, T3, T4, T5>(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5) => throw Outside();
+    public BufferedShaderCall Call<T1, T2, T3, T4, T5, T6>(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6) => throw Outside();
+    public BufferedShaderCall Call<T1, T2, T3, T4, T5, T6, T7>(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7) => throw Outside();
+
+    static InvalidOperationException Outside()
+        => new("A buffered shader can only be called inside Show(() => ...).");
 }
 
 /// <summary>
@@ -161,10 +190,11 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
         if (!changed && Definition is not null)
             return false;
 
-        var application = (shader.Value as Delegate)?.Target as ShaderApplication
+        var application = shader.Value as ShaderApplication
+            ?? (shader.Value as Delegate)?.Target as ShaderApplication
             ?? throw new InvalidOperationException(shader.Value is null
-                ? "buffer(...) received a null shader."
-                : "buffer(...) needs a shader created by shader(...).");
+                ? "A buffered draw received a null shader."
+                : "A buffered draw needs a shader created by shader(...).");
         var (definition, shape, floats, textures) = application.Resolve(
             arguments.Select(argument => argument.Value).ToArray());
         var area = Bounds(shape);
@@ -272,14 +302,22 @@ static class BufferCompiler
     static readonly Dictionary<string, List<(Type[] Types, Func<object[], object>[] Functions)>> cache = [];
 
     /// <summary>
-    /// Get a function for each argument of the buffer(...) call: the shader first, then its values.
+    /// Get a function for each argument of the draw: the shader first, then its values.
     /// </summary>
     public static Func<object>[] Compile(LambdaExpression values)
     {
+        if (values.Body is InvocationExpression invocation && IsBuffered(invocation.Expression.Type))
+        {
+            var buffered = Compile([ invocation.Expression, ..invocation.Arguments.Select(Unwrap) ]);
+            var target = buffered[0];
+            buffered[0] = () => Source(target()).Shader();
+            return buffered;
+        }
+
         if (values.Body is not MethodCallExpression call
             || call.Method.DeclaringType != typeof(Utils)
             || call.Method.Name != nameof(Utils.buffer))
-            throw new ArgumentException("Paint expects the values as () => buffer(shader, ...).", nameof(values));
+            throw new ArgumentException("Show expects a buffered shader call, as () => face(Shape, Color).", nameof(values));
 
         return Compile(call.Arguments);
     }
@@ -314,6 +352,21 @@ static class BufferCompiler
         var constants = parameterizer.Constants.ToArray();
         return functions.Select(function => (Func<object>)(() => function(constants))).ToArray();
     }
+
+    static bool IsBuffered(Type type)
+        => type.Namespace == "Pamella" && type.Name.Split('`')[0] == nameof(BufferedShader);
+
+    static BufferedSource Source(object value)
+        => (value as Delegate)?.Target as BufferedSource
+            ?? throw new InvalidOperationException(value is null
+                ? "Show(() => ...) received a null buffered shader."
+                : "Show(() => ...) needs a shader created by buffered(...).");
+
+    static Expression Unwrap(Expression argument)
+        => argument is UnaryExpression { NodeType: ExpressionType.Convert } convert
+            && typeof(ShaderObject).IsAssignableFrom(convert.Type)
+                ? convert.Operand
+                : argument;
 
     public static void Clear()
     {

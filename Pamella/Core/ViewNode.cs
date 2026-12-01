@@ -238,7 +238,7 @@ public abstract partial class ViewNode : Node
         ArgumentNullException.ThrowIfNull(function, nameof(function));
         if (!designing)
             throw new InvalidOperationException(
-                $"{Name(this)} called Paint(() => ...) outside Design. Register the paint inside Design.");
+                $"{Name(this)} called Show(() => ...) outside Design. Register it inside Design.");
 
         paints.Add(function);
     }
@@ -311,7 +311,7 @@ public abstract partial class ViewNode : Node
     {
         if (painting != this)
             throw new InvalidOperationException(
-                $"{Name(this)} called Paint(child) outside Design and outside its paint.");
+                $"{Name(this)} called Show(child) outside Design and outside its paint.");
 
         var child = (ViewNode)(object)view;
         AddChild(child);

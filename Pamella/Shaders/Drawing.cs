@@ -54,6 +54,46 @@ public delegate void Shader<in T1, in T2, in T3, in T4, in T5, in T6>(T1 a1, T2 
 public delegate void Shader<in T1, in T2, in T3, in T4, in T5, in T6, in T7>(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7);
 
 /// <summary>
+/// Represents a shader kept on the buffers. Call it only inside Show(() => ...).
+/// </summary>
+public delegate BufferedShaderCall BufferedShader();
+
+/// <summary>
+/// Represents a shader kept on the buffers. Call it only inside Show(() => ...).
+/// </summary>
+public delegate BufferedShaderCall BufferedShader<in T1>(T1 a1);
+
+/// <summary>
+/// Represents a shader kept on the buffers. Call it only inside Show(() => ...).
+/// </summary>
+public delegate BufferedShaderCall BufferedShader<in T1, in T2>(T1 a1, T2 a2);
+
+/// <summary>
+/// Represents a shader kept on the buffers. Call it only inside Show(() => ...).
+/// </summary>
+public delegate BufferedShaderCall BufferedShader<in T1, in T2, in T3>(T1 a1, T2 a2, T3 a3);
+
+/// <summary>
+/// Represents a shader kept on the buffers. Call it only inside Show(() => ...).
+/// </summary>
+public delegate BufferedShaderCall BufferedShader<in T1, in T2, in T3, in T4>(T1 a1, T2 a2, T3 a3, T4 a4);
+
+/// <summary>
+/// Represents a shader kept on the buffers. Call it only inside Show(() => ...).
+/// </summary>
+public delegate BufferedShaderCall BufferedShader<in T1, in T2, in T3, in T4, in T5>(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5);
+
+/// <summary>
+/// Represents a shader kept on the buffers. Call it only inside Show(() => ...).
+/// </summary>
+public delegate BufferedShaderCall BufferedShader<in T1, in T2, in T3, in T4, in T5, in T6>(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6);
+
+/// <summary>
+/// Represents a shader kept on the buffers. Call it only inside Show(() => ...).
+/// </summary>
+public delegate BufferedShaderCall BufferedShader<in T1, in T2, in T3, in T4, in T5, in T6, in T7>(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6, T7 a7);
+
+/// <summary>
 /// Represents a canvas whose arguments are known.
 /// </summary>
 public delegate void Canvas();

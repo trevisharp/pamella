@@ -76,26 +76,101 @@ public interface View : INode
     void ReloadState() => Self.ReloadState();
 
     /// <summary>
-    /// Register a step of what this view draws. Call it inside Design; the steps run in order.
+    /// Register a step of what this view draws, run while the condition holds. Call it inside Design; the steps run in order.
     /// </summary>
     [OverloadResolutionPriority(1)]
-    void Paint(Action paint) => Self.AddPaint(paint);
+    void Show(Action paint, Func<bool> when = null)
+    {
+        ArgumentNullException.ThrowIfNull(paint, nameof(paint));
+        Self.AddPaint(when is null ? paint : () =>
+        {
+            if (when())
+                paint();
+        });
+    }
+
+    /// <summary>
+    /// Register inside Design a call of a buffered shader. A change of a value rewrites only its
+    /// position, without Paint or composition.
+    /// </summary>
+    [OverloadResolutionPriority(2)]
+    void Show<TCall>(Expression<Func<TCall>> draw, Func<bool> when = null)
+        where TCall : BufferedShaderCall
+        => Self.AddBuffered(draw, when);
+
+    /// <summary>
+    /// Show a child view at this point of the paint order, or register it inside Design.
+    /// </summary>
+    void Show(View child, Func<bool> when = null)
+    {
+        ArgumentNullException.ThrowIfNull(child, nameof(child));
+        if (Self.Designing)
+        {
+            if (when is null)
+                Self.AddPaint(() => Self.PaintChild(child));
+            else Self.AddConditional(child, when);
+        }
+        else if (when?.Invoke() ?? true)
+            Self.PaintChild(child);
+    }
+
+    /// <summary>
+    /// Show many child views at this point of the paint order, or register them inside Design.
+    /// </summary>
+    void Show(IEnumerable<View> children, Func<bool> when = null)
+    {
+        ArgumentNullException.ThrowIfNull(children, nameof(children));
+        if (Self.Designing)
+        {
+            Self.AddPaint(() =>
+            {
+                if (when?.Invoke() ?? true)
+                    PaintAll(children);
+            });
+            return;
+        }
+
+        if (when?.Invoke() ?? true)
+            PaintAll(children);
+    }
+
+    /// <summary>
+    /// Run a shader with all its arguments at this point of the paint order, or register it inside Design.
+    /// </summary>
+    void Show(Shader shader, Func<bool> when = null)
+    {
+        ArgumentNullException.ThrowIfNull(shader, nameof(shader));
+        if (Self.Designing)
+        {
+            Self.AddPaint(() =>
+            {
+                if (when?.Invoke() ?? true)
+                    shader();
+            });
+            return;
+        }
+
+        if (when?.Invoke() ?? true)
+            shader();
+    }
+
+    /// <summary>
+    /// Register a step of what this view draws. Call it inside Design; the steps run in order.
+    /// </summary>
+    [Obsolete("Use Show.")]
+    [OverloadResolutionPriority(1)]
+    void Paint(Action paint) => Show(paint);
 
     /// <summary>
     /// Paint a child view at this point of the paint order, or register it inside Design.
     /// </summary>
-    void Paint(View child)
-    {
-        ArgumentNullException.ThrowIfNull(child, nameof(child));
-        if (Self.Designing)
-            Self.AddPaint(() => Self.PaintChild(child));
-        else Self.PaintChild(child);
-    }
+    [Obsolete("Use Show.")]
+    void Paint(View child) => Show(child);
 
     /// <summary>
-    /// Register inside Design a shader call whose values live on the buffers. A change of a value
-    /// rewrites only its position, without Paint or composition.
+    /// Register inside Design a shader call whose values live on the buffers.
     /// </summary>
+    [Obsolete("Use buffered(shader) and Show(() => face(...)).")]
     [OverloadResolutionPriority(2)]
     void Paint<TShader>(Expression<Func<BufferValues<TShader>>> values, Func<bool> when = null)
         => Self.AddBuffered(values, when);
@@ -103,34 +178,20 @@ public interface View : INode
     /// <summary>
     /// Register inside Design a child view shown only while a condition holds.
     /// </summary>
-    void Paint(View child, Func<bool> when)
-        => Self.AddConditional(child, when);
+    [Obsolete("Use Show.")]
+    void Paint(View child, Func<bool> when) => Show(child, when);
 
     /// <summary>
     /// Paint many child views at this point of the paint order, or register them inside Design.
     /// </summary>
-    void Paint(IEnumerable<View> children)
-    {
-        ArgumentNullException.ThrowIfNull(children, nameof(children));
-        if (Self.Designing)
-        {
-            Self.AddPaint(() => PaintAll(children));
-            return;
-        }
-
-        PaintAll(children);
-    }
+    [Obsolete("Use Show.")]
+    void Paint(IEnumerable<View> children) => Show(children);
 
     /// <summary>
     /// Run a shader with all its arguments at this point of the paint order, or register it inside Design.
     /// </summary>
-    void Paint(Shader shader)
-    {
-        ArgumentNullException.ThrowIfNull(shader, nameof(shader));
-        if (Self.Designing)
-            Self.AddPaint(() => shader());
-        else shader();
-    }
+    [Obsolete("Use Show.")]
+    void Paint(Shader shader) => Show(shader);
 
     private void PaintAll(IEnumerable<View> children)
     {
