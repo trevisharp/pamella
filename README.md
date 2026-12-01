@@ -43,7 +43,7 @@ public interface Home : View
             fill();
         });
 
-        Paint(() => background(Rect(200, 100)));
+        Show(() => background(Rect(200, 100)));
     }
 }
 ```
@@ -57,7 +57,7 @@ public interface Profile : View
 {
     string Name { get; set; }
 
-    void Design() { }              // resources and Paint(() => ...), which records what is drawn
+    void Design() { }              // resources and Show(...), which records what is drawn
     void Behaviour() { }           // events of this view, runs again on hot reload
     async Task State() { }         // loads data once, never runs again on hot reload
     void Load() { }                // runs when the view enters the tree
@@ -66,14 +66,14 @@ public interface Profile : View
 }
 ```
 
-Every member is optional. Inside `Design`, each `Paint` call adds a step to what the view draws, in order: `Paint(() => ...)` for code, `Paint(child)` for a child view and `Paint(shader)` for a `Shader` with all its arguments. The steps only run again when the view is invalidated.
+Every member is optional. Inside `Design`, each `Show` call adds a step to what the view draws, in order: `Show(() => ...)` for code, `Show(child)` for a child view and `Show(shader)` for a `Shader` with all its arguments. The steps only run again when the view is invalidated, and each one takes an optional `when:`.
 
 ```cs
 void Design()
 {
     Shader background = shader(Shaders.Fill)(Rect(80, 40), new Vec4(.2f, .2f, .2f, 1f));
-    Paint(background);
-    Paint(Tag("new", face: bind(() => Selected ? SelectedFace : NormalFace)));
+    Show(background);
+    Show(Tag("new", face: bind(() => Selected ? SelectedFace : NormalFace)));
 }
 ```
 
@@ -91,7 +91,7 @@ public interface Tag : View
     {
         Face ??= Shaders.Fill;
 
-        Paint(() => Face(Rect(Size * Text.Length, Size * 2), (1f, 1f, 1f, 1f)));
+        Show(() => Face(Rect(Size * Text.Length, Size * 2), (1f, 1f, 1f, 1f)));
     }
 }
 ```
@@ -120,7 +120,7 @@ public interface Counter : View
             text: bind(() => $"{Clicks} clicks"),
             x: 20, y: 20));
 
-        Paint(() => content());
+        Show(() => content());
     }
 
     void Behaviour() => OnMouseDown += button => Clicks++;
@@ -169,7 +169,7 @@ public interface Badge : View
             draw(2f);
         });
 
-        Paint(() =>
+        Show(() =>
         {
             Face(Rect(60, 20), Tint);
             border(Rect(60, 20), (0f, 0f, 0f, 1f));
@@ -198,7 +198,7 @@ public interface Light : View
 }
 ```
 
-Every property invalidates the view when its value changes, also when it changes by a binding. Use `[Untracked]` for values that are not drawn and `Invalidate()` for changes that are not properties. Moving a view with `LocalX` and `LocalY` does not run `Paint` again.
+Every property invalidates the view when its value changes, also when it changes by a binding. Use `[Untracked]` for values that are not drawn and `Invalidate()` for changes that are not properties. Moving a view with `LocalX` and `LocalY` does not run the steps again.
 
 ### Keep values on the buffers
 
@@ -218,28 +218,46 @@ public interface Cell : View
             fill();
         });
 
-        Paint(() => buffer(Face, Rect(30, 30), Color, random(0.8f, 1f)), when: () => Visible);
-        Paint(Details(), when: () => Expanded);
+        var face = buffered(() => Face);
+        Show(() => face(Rect(30, 30), Color, random(0.8f, 1f)), when: () => Visible);
+        Show(Details(), when: () => Expanded);
     }
 }
 ```
 
-`buffer(shader, ...)` keeps the values of the shader on the GPU buffers. Each argument is evaluated alone and only when a property it reads changes: a new `Color` rewrites only its position on the buffer, without `Paint` and without composing the screen again, and `random()` keeps its value. Changing the shader, the polygon or a texture composes the screen again, still without `Paint`.
+`buffered(...)` turns a shader into a `BufferedShader`, whose calls inside `Show(() => ...)` keep their values on the GPU buffers. Each argument is evaluated alone and only when a property it reads changes: a new `Color` rewrites only its position on the buffer, without running the steps and without composing the screen again, and `random()` keeps its value. Changing the shader, the polygon or a texture composes the screen again, still without running the steps.
 
-`when:` shows or hides a buffered draw or a child view by its depth, keeping its place in the paint order. A hidden child keeps its area and does not receive events.
+A buffered shader comes from a shader, from a function that reads one, or from a new shader, with its types inferred:
+
+```cs
+var fill = buffered(Shaders.Fill);              // BufferedShader<Polygon, Vec4>
+var face = buffered(() => Face);                // follows Face, also when a bind replaces it
+var glow = buffered((vec4 tint, val intensity) =>
+{
+    color = tint * intensity;
+    fill();
+});                                             // BufferedShader<Polygon, vec4, val>
+
+Show(() => glow(Shape, Color, Intensity));
+Show(() => glow(BadgeShape, AccentColor, 1f));
+```
+
+A new shader takes the polygon first and up to six values. Its calls receive `float` and `Vec2` to `Vec4`, converted to `val` and `vec2` to `vec4`. One buffered shader serves many `Show` calls, and each keeps its own values, condition and rows.
+
+`when:` shows or hides a step by its depth, keeping its place in the paint order. A hidden step does not receive events, and a hidden `Show(() => ...)` draws the current state when it comes back.
 
 ```cs
 void Design()
 {
     shared("selection", () => Selected);    // every Cell with this key has the same Selected
     shared(() => Row, () => Hover);          // the Cells with the same Row share Hover
-    Paint(() => buffer(Face, Rect(30, 30), Hover || Selected ? HoverColor : Color, 1f));
+    Show(() => face(Rect(30, 30), Hover || Selected ? HoverColor : Color, 1f));
 }
 ```
 
 `shared(key, () => Property)` makes the views of the same type with the same key use one value for the property: changing it on one view changes it on all, also in events and in `Behaviour`. The key is a value, or a function whose result defines the group.
 
-What each argument of `buffer(...)` costs when it changes:
+What each part of a buffered call costs when it changes:
 
 | argument | example | when it changes |
 |---|---|---|
@@ -247,9 +265,9 @@ What each argument of `buffer(...)` costs when it changes:
 | constant | `1f`, `new Vec4(1, 0, 0, 1)` | written once |
 | `random()`, `random(min, max)` | `random(0.8f, 1f)` | written once for each view |
 | shape from `Shapes` or `shape(...)` | `Shapes.RoundRect(Width, Height, Radius)` | rewrites its floats; composes again only when it grows past the area it had |
-| polygon or text | `Rect(30, 30)`, `text(Title)` | composes again, without `Paint` |
-| texture | `Image` | composes again, without `Paint` |
-| the shader | `Face` | composes again, without `Paint` |
+| polygon or text | `Rect(30, 30)`, `text(Title)` | composes again, without running the steps |
+| texture | `Image` | composes again, without running the steps |
+| the shader | `buffered(() => Face)` | composes again, without running the steps |
 | `when:` | `() => Visible` | rewrites the depth of its rows |
 
 An argument can call functions and read properties of other views; every property it reads is followed. `dynamic` values and tuple literals cannot be used inside the expression.
@@ -267,7 +285,8 @@ public interface Panel : View
     void Design()
     {
         bind(() => Shape == Shapes.RoundRect(Width, Height, Radius));
-        Paint(() => buffer(Shaders.Fill, Shape, new Vec4(1, 0, 0, 1)));
+        var fill = buffered(Shaders.Fill);
+        Show(() => fill(Shape, new Vec4(1, 0, 0, 1)));
     }
 }
 ```
@@ -295,17 +314,17 @@ public interface Scroll : View
 
     void Design()
     {
-        Paint(() =>
+        Show(() =>
         {
             Clip(0, 0, 200, 300);
             Offset(0, ScrollY);
-            Paint(Controls);
+            Show(Controls);
         });
     }
 }
 ```
 
-The order of the `Paint` calls is the order on the screen. `Area` sets the region that receives the mouse; without it, Pamella uses the bounds of what the view draws.
+The order of the `Show` calls is the order on the screen. `Area` sets the region that receives the mouse; without it, Pamella uses the bounds of what the view draws.
 
 ### Draw with a canvas
 
@@ -322,7 +341,7 @@ public interface Chart : View
             g.DrawString("Hello", 24, new Vec4(1, 1, 1, 1), 0, 60);
         });
 
-        Paint(() => art(30f));
+        Show(() => art(30f));
     }
 }
 ```
@@ -352,6 +371,13 @@ public interface Field : View
 Mouse events go to the view in front of the cursor and bubble to the parents until `StopPropagation()` is called. Keyboard events go to the focused view, and Tab moves the focus.
 
 # Versions
+
+### Pamella 3.2.0
+
+ - ![](https://img.shields.io/badge/new-green) `buffered(...)` creates a `BufferedShader` from a shader, a function that reads one, or a new shader with inferred types.
+ - ![](https://img.shields.io/badge/new-green) `Show(...)` registers children, shaders, code and buffered calls, each with an optional `when:`.
+ - ![](https://img.shields.io/badge/update-blue) A buffered draw hidden by `when:` no longer receives events.
+ - ![](https://img.shields.io/badge/update-blue) `Paint(...)` and `buffer(...)` are obsolete; use `Show(...)` and `buffered(...)`.
 
 ### Pamella 3.1.0
 
