@@ -151,7 +151,7 @@ sealed class PaintList
         foreach (var op in Ops)
             if (op.Kind == PaintOpKind.Draw)
                 result = result.Union(op.Area);
-            else if (op.Kind == PaintOpKind.Buffered)
+            else if (op.Kind == PaintOpKind.Buffered && op.Buffer.Shown)
                 result = result.Union(op.Buffer.Area);
         return result;
     }

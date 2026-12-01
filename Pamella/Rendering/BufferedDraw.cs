@@ -174,6 +174,9 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
             if (shown != Shown)
                 row.Store.Show(row, Shown && !view.Concealed);
         }
+
+        if (shown != Shown)
+            Scene.Move(view);
     }
 
     /// <summary>
