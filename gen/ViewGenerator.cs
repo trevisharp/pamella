@@ -44,7 +44,7 @@ public class ViewGenerator : IIncrementalGenerator
     static readonly DiagnosticDescriptor paintMethod = new(
         "PM003",
         "Paint is registered in Design",
-        "The component '{0}' declares Paint(); call Paint(() => ...) inside Design instead",
+        "The component '{0}' declares Paint(); call Show(() => ...) inside Design instead",
         "Pamella", DiagnosticSeverity.Error, true);
 
     static readonly SymbolDisplayFormat typeFormat = SymbolDisplayFormat.FullyQualifiedFormat
