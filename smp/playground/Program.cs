@@ -12,6 +12,6 @@ public interface Home : View
             Card(radius: 10, width: 100, height: 60, x: 400, y: 300)
         );
 
-        Paint(() => bt());
+        Show(() => bt());
     }
 }

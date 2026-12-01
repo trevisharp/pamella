@@ -25,6 +25,7 @@ public interface Card : View
             fill();
         });
 
-        Paint(() => buffer(Shader, Shape));
+        var face = buffered(() => Shader);
+        Show(() => face(Shape));
     }
 }
