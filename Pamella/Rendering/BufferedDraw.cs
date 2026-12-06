@@ -128,13 +128,26 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
     public BufferedDraw(ViewNode view, Func<object>[] functions, Func<bool> when)
     {
         this.view = view;
-        shader = new(functions[0], this);
+        shader = new(() => Touch(functions[0]()), this);
         arguments = functions[1..].Select(function => new BufferExpression(function, this)).ToArray();
         condition = when is null ? null : new(() => when(), this);
     }
 
     public ViewNode View => view;
     public ShaderDefinition Definition { get; private set; }
+
+    /// <summary>
+    /// Read the sub shaders of a shader while the expression is tracked. Errors come again on Evaluate.
+    /// </summary>
+    static object Touch(object value)
+    {
+        try { _ = Application(value)?.Current; }
+        catch (InvalidOperationException) { }
+        return value;
+    }
+
+    static ShaderApplication Application(object value)
+        => value as ShaderApplication ?? (value as Delegate)?.Target as ShaderApplication;
     public object Shape { get; private set; }
     public float[] Floats { get; private set; }
     public object[] Textures { get; private set; }
@@ -188,13 +201,25 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
         if (!changed && Definition is not null)
             return false;
 
-        var application = shader.Value as ShaderApplication
-            ?? (shader.Value as Delegate)?.Target as ShaderApplication
+        var application = Application(shader.Value)
             ?? throw new InvalidOperationException(shader.Value is null
                 ? "A buffered draw received a null shader."
                 : "A buffered draw needs a shader created by shader(...).");
-        var (definition, shape, floats, textures) = application.Resolve(
-            arguments.Select(argument => argument.Value).ToArray());
+        ShaderDefinition definition;
+        object shape;
+        float[] floats;
+        object[] textures;
+        try
+        {
+            (definition, shape, floats, textures) = application.Resolve(
+                arguments.Select(argument => argument.Value).ToArray());
+        }
+        catch (InvalidOperationException ex)
+        {
+            Scene.Report(view.GetType().Name, ex);
+            Definition = null;
+            return false;
+        }
         if (shape is Polygon polygon)
             (definition, shape, floats) = definition.Over(polygon, floats);
         else definition = definition.Shifted;

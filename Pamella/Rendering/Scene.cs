@@ -638,6 +638,8 @@ public static class Scene
         draw.ComposedAt = CompositionId;
         draw.Rows.Clear();
         hidden |= !draw.Shown;
+        if (draw.Definition is null)
+            return;
 
         if (draw.Shape is Polygon polygon)
         {
@@ -663,7 +665,14 @@ public static class Scene
         if (scissor is Scissor limit && !area.IsEmpty && area.Intersect(limit.Area).IsEmpty)
             return;
 
-        var shader = definition.Resolve(polygon, textures);
+        CanonicalShader shader;
+        try { shader = definition.Resolve(polygon, textures); }
+        catch (Exception ex)
+        {
+            Report(view.GetType().Name, ex);
+            return;
+        }
+
         var batch = FindBatch(shader, polygon, scissor, textures, area);
         if (batch is null)
         {

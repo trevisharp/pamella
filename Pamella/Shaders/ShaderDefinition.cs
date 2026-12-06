@@ -7,6 +7,7 @@ using System.Dynamic;
 using System.Reflection;
 using System.Collections.Generic;
 
+using Blindness.Bind;
 using Radiance;
 using Radiance.Bufferings;
 using Radiance.Contexts;
@@ -51,6 +52,7 @@ sealed class ShaderDefinition
     readonly Delegate wrapped;
     readonly Dictionary<ShapeDefinition, ShaderDefinition> shaped = [];
     ShaderDefinition shifted;
+    Action<HashSet<INotifyBox>> learn;
     Render direct;
     CanonicalShader canonical;
 
@@ -70,7 +72,7 @@ sealed class ShaderDefinition
     /// <summary>
     /// Get the definition that receives the shift of a text or a canvas draw after the arguments.
     /// </summary>
-    public ShaderDefinition Shifted => shifted ??= new ShaderDefinition(ShaderComposer.Shift(original));
+    public ShaderDefinition Shifted => shifted ??= new ShaderDefinition(ShaderComposer.Shift(original)) { learn = learn };
 
     ShaderDefinition(Delegate function)
     {
@@ -108,7 +110,18 @@ sealed class ShaderDefinition
         return definition;
     }
 
-    public static void Clear() => definitions.Clear();
+    /// <summary>
+    /// Get a definition of a shader that reads the sub shaders of its view. The boxes read while it is
+    /// generated go to learn.
+    /// </summary>
+    public static ShaderDefinition Variant(Delegate function, Action<HashSet<INotifyBox>> learn)
+        => new(function) { learn = learn };
+
+    public static void Clear()
+    {
+        definitions.Clear();
+        SubShaderFamily.Clear();
+    }
 
     /// <summary>
     /// Get the definition that moves the points with a shape before this shader.
@@ -116,7 +129,7 @@ sealed class ShaderDefinition
     public ShaderDefinition With(ShapeDefinition shape)
     {
         if (!shaped.TryGetValue(shape, out var definition))
-            shaped[shape] = definition = new ShaderDefinition(ShaderComposer.Compose(original, shape));
+            shaped[shape] = definition = new ShaderDefinition(ShaderComposer.Compose(original, shape)) { learn = learn };
         return definition;
     }
 
@@ -159,7 +172,12 @@ sealed class ShaderDefinition
         ShaderScope.Captured = null;
         try
         {
-            new Render(wrapped).TryInvoke(null, args, out _);
+            HashSet<INotifyBox> reads = [];
+            BoxTracker.Track(() => new Render(wrapped).TryInvoke(null, args, out _), reads);
+            if (learn is not null)
+                learn(reads);
+            else if (reads.Count > 0)
+                throw new InvalidOperationException("A shader read a property while it was generated. Send the values as arguments.");
             return canonical = CanonicalShader.Get(ShaderScope.Captured ?? "", wrapped);
         }
         finally
@@ -178,6 +196,8 @@ sealed class ShaderApplication : DrawingResource
     static readonly object empty = Radiance.Utils.skip;
 
     readonly ShaderDefinition definition;
+    readonly SubShaderFamily family;
+    readonly Delegate function;
     readonly object[] slots;
 
     public ShaderApplication(ShaderDefinition definition)
@@ -187,11 +207,24 @@ sealed class ShaderApplication : DrawingResource
         Array.Fill(slots, empty);
     }
 
-    ShaderApplication(ShaderDefinition definition, object[] slots)
+    public ShaderApplication(SubShaderFamily family, Delegate function) : this(family.Template)
     {
-        this.definition = definition;
+        this.family = family;
+        this.function = function;
+    }
+
+    ShaderApplication(ShaderApplication source, object[] slots)
+    {
+        definition = source.definition;
+        family = source.family;
+        function = source.function;
         this.slots = slots;
     }
+
+    /// <summary>
+    /// Get the definition to draw, the variant for the sub shaders of the view when it reads them.
+    /// </summary>
+    public ShaderDefinition Current => family?.Current(function) ?? definition;
 
     protected override string Family => "Shader";
 
@@ -239,19 +272,19 @@ sealed class ShaderApplication : DrawingResource
     {
         if (RenderContext.GetContext() is not null)
         {
-            definition.Direct.TryInvoke(binder, args, out var direct);
+            Current.Direct.TryInvoke(binder, args, out var direct);
             return direct;
         }
 
         var filled = Fill(args);
         var complete = Array.IndexOf(filled, empty) < 0;
         if (!complete || PaintList.Current is null)
-            return new ShaderApplication(definition, filled);
+            return new ShaderApplication(this, filled);
 
         var (floats, textures) = Values(filled);
         if (filled[0] is TextRun text)
-            PaintList.Current.AddText(definition, text, floats, textures);
-        else PaintList.Current.AddDraw(definition, (Polygon)filled[0], floats, textures);
+            PaintList.Current.AddText(Current, text, floats, textures);
+        else PaintList.Current.AddDraw(Current, (Polygon)filled[0], floats, textures);
         return null;
     }
 
@@ -265,7 +298,7 @@ sealed class ShaderApplication : DrawingResource
             throw new ArgumentException("buffer(...) needs every argument of the shader.");
 
         var (floats, textures) = Values(filled);
-        return (definition, filled[0], floats, textures);
+        return (Current, filled[0], floats, textures);
     }
 
     (float[] Floats, object[] Textures) Values(object[] filled)

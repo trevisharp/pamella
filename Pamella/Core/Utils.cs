@@ -77,7 +77,9 @@ public static class Utils
     static ShaderApplication Create(Delegate function)
     {
         Integration.Install();
-        return new ShaderApplication(ShaderDefinition.For(function));
+        return SubShaderFamily.Holds(function)
+            ? new ShaderApplication(SubShaderFamily.For(function), function)
+            : new ShaderApplication(ShaderDefinition.For(function));
     }
 
     /// <summary>
