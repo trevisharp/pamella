@@ -39,16 +39,65 @@ public interface Home : View
     {
         var background = shader(() =>
         {
+            place();
             color = (.2f, .4f, .9f, 1f);
             fill();
         });
 
-        Show(() => background(Rect(200, 100)));
+        Show(() => background(Shapes.Rect));
     }
 }
 ```
 
-Run with `dotnet run` and edit the code while the app is open: hot reload applies the change and keeps the state. No `using` is needed, Pamella adds them.
+The root view has the size of the window, so the background covers it. Run with `dotnet run` and edit the code while the app is open: hot reload applies the change and keeps the state. No `using` is needed, Pamella adds them.
+
+### Place the drawing on the view
+
+```cs
+public interface Gauge : View
+{
+    [Default(200f)] new float Width { get; set; }
+    [Default(20f)] new float Height { get; set; }
+    float Fraction { get; set; }
+
+    void Design()
+    {
+        var bar = shader((val fraction) =>
+        {
+            place();
+            var filled = step(vx, vw * (fraction - .5f));
+            color = mix((.2f, .2f, .2f, 1f), (0f, .6f, 1f, 1f), filled);
+            fill();
+        });
+
+        Show(() => bar(Shapes.Rect, Fraction));
+    }
+}
+```
+
+Every view has a position and a size: `Gauge(x: 20, y: 20, width: 300, fraction: .4f)`. Redeclare `Width` or `Height` with `new` to give them a default. The shapes go from (-1, -1) to (1, 1), and the shader decides where they go:
+
+| inside a shader | does |
+|---|---|
+| `place()` | moves the points to the center of the view, scales (-1, 1) to its size and applies the zoom of the screen |
+| `scale(w, h)` | scales from the center of the view, before or after `place()` |
+| `vw`, `vh` | the size of the view |
+| `vx`, `vy` | the position of the pixel from the center of the view |
+
+Without `place()`, the points stay in pixels of the window. Work in (-1, 1) before it and in pixels after it:
+
+```cs
+var spinner = shader(() =>
+{
+    rotate(t);       // in (-1, 1), around the center of the view
+    place();
+    scale(.7f);      // in pixels, from the center of the view
+    color = (1f, .8f, 0f, 1f);
+    fill();
+});
+
+Show(() => spinner(Shapes.Circle(6)));
+```
 
 ### Write a component
 
@@ -63,7 +112,7 @@ public interface Tag : View
     void Design()
     {
         Face ??= Shaders.Fill;
-        Show(() => Face(Rect(Size * Text.Length, Size * 2), (1f, 1f, 1f, 1f)));
+        Show(() => Face(Shapes.RoundRect(4), (1f, 1f, 1f, 1f)));
     }
 }
 ```
@@ -71,7 +120,7 @@ public interface Tag : View
 Each component gets a constructor function with its properties as optional parameters:
 
 ```cs
-var tag = Tag("new", x: 10, y: 20, size: 24f);
+var tag = Tag("new", x: 10, y: 20, width: 60, height: 24, size: 24f);
 var custom = Tag("hot", face: MyShader);
 ```
 
@@ -96,17 +145,33 @@ Every member is optional.
 ```cs
 void Design()
 {
-    Shader background = shader(Shaders.Fill)(Rect(80, 40), new Vec4(.2f, .2f, .2f, 1f));
+    Shader background = shader(Shaders.Fill)(Shapes.Rect, new Vec4(.2f, .2f, .2f, 1f));
 
     Show(background);                                // a shader with all its arguments
     Show(Tag("new"));                                // a child
     Show(Items);                                     // many children
-    Show(() => Face(Rect(80, 2), Accent));           // any code
+    Show(() => Face(Shapes.Ellipse, Accent));        // any code
     Show(Details(), when: () => Expanded);           // only while the condition holds
 }
 ```
 
 The steps draw in this order, and run again only when something they read changes.
+
+### Write text
+
+```cs
+var ink = shader((vec4 tint) =>
+{
+    place();
+    color = tint;
+    fill();
+});
+
+Show(() => ink(text(Title, 18), (1f, 1f, 1f, 1f)));
+Show(() => ink(text(Hint, 12, horizontal: Align.Start, vertical: Align.End), Gray));
+```
+
+`place()` aligns a text on the view, in the center unless `horizontal:` or `vertical:` say otherwise. The glyphs keep their size in pixels, and `maxWidth:` breaks the lines.
 
 ### Bind values from the parent
 
@@ -130,27 +195,26 @@ public interface Counter : View
 ```cs
 public interface Tile : View
 {
-    float Width { get; set; }
-    float Height { get; set; }
     float Margin { get; set; }
     float Inner { get; set; }
+    float Radius { get; set; }
     Polygon Shape { get; set; }
 
     void Design()
     {
-        bind(() => Inner == Width - Margin);                     // reversible
-        bind(() => Shape == Shapes.RoundRect(Width, Height, 8)); // computed
+        bind(() => Inner == Width - Margin);              // reversible
+        bind(() => Shape == Shapes.RoundRect(Radius));    // computed
     }
 }
 ```
 
 ```cs
-tile.Inner = 100;            // Width becomes 100 + Margin
-tile.Width = 200;            // Shape is computed again on the next read
-tile.Shape = Rect(10, 10);   // InvalidOperationException: Shape has no inverse
+tile.Inner = 100;              // Width becomes 100 + Margin
+tile.Radius = 8;               // Shape is computed again on the next read
+tile.Shape = Shapes.Rect;      // InvalidOperationException: Shape has no inverse
 ```
 
-`+`, `-`, `*`, `/` and `-x` are reversed, so the bind goes both ways. Anything else is computed, cached until something it reads changes, and cannot be written. A parent argument replaces the bind: `Tile(shape: Rect(10, 10))`.
+`+`, `-`, `*`, `/` and `-x` are reversed, so the bind goes both ways. Anything else is computed, cached until something it reads changes, and cannot be written. A parent argument replaces the bind: `Tile(shape: Shapes.Rect)`.
 
 ### Keep the identity of children
 
@@ -180,14 +244,15 @@ public interface Badge : View
         Face ??= Shaders.Fill;
         var border = shader((vec4 borderColor) =>
         {
+            place();
             color = borderColor;
             draw(2f);
         });
 
         Show(() =>
         {
-            Face(Rect(60, 20), Tint);
-            border(Rect(60, 20), (0f, 0f, 0f, 1f));
+            Face(Shapes.Rect, Tint);
+            border(Shapes.Rect, (0f, 0f, 0f, 1f));
         });
     }
 }
@@ -196,12 +261,47 @@ public interface Badge : View
 `Shader<...>` lists the arguments a shader still needs, with C# types: `Polygon`, `float` and `Vec2` to `Vec4`. `shader(Face)` gives back a form that accepts some of the arguments:
 
 ```cs
-Glow = shader((vec4 glowColor) => { color = glowColor; fill(); });
-Square = shader(Glow)(Rect(10, 10));           // Shader<Vec4>
+Glow = shader((vec4 glowColor) => { place(); color = glowColor; fill(); });
+Square = shader(Glow)(Shapes.Rect);           // Shader<Vec4>
 Badge(face: bind(() => Glow));
 ```
 
 `Canvas<...>` does the same for `canvas`.
+
+### Let the parent style a part of the shader
+
+```cs
+public interface Badge : View
+{
+    Vec4 Tint { get; set; }
+    SubShader Transform { get; set; }
+    SubShader<vec4> Style { get; set; }
+
+    void Design()
+    {
+        Transform ??= () => { };
+        Style ??= tint => color = tint;
+
+        var face = buffered((vec4 tint) =>
+        {
+            Transform();
+            place();
+            Style(tint);
+            fill();
+        });
+        Show(() => face(Shapes.RoundRect(8), Tint));
+    }
+}
+```
+
+```cs
+static SubShader<vec4> Glass = tint => color = (tint.x, tint.y, tint.z, .5f);
+static SubShader Small = () => scale(.8f);
+
+Badge(style: bind(() => Glass), transform: Small);
+```
+
+A sub shader runs inside the body of the shader, so its arguments are shader types: `val`, `vec2` to `vec4`. It cannot capture variables, and the shader reads no property of the view other than its sub shaders: send the values as arguments. Each set of sub shaders the shader calls compiles once, views with the same set share a draw call, and a new sub shader composes again without a repaint.
 
 ### Repaint only what changes
 
@@ -213,7 +313,7 @@ public interface Light : View
 }
 ```
 
-Use `Invalidate()` for changes that are not properties. Moving a view with `LocalX` and `LocalY` does not repaint it.
+Use `Invalidate()` for changes that are not properties. Moving a view with `LocalX` and `LocalY` or resizing it with `Width` and `Height` does not repaint it.
 
 ### Keep values on the buffers
 
@@ -227,11 +327,12 @@ public interface Cell : View
     {
         var face = buffered((vec4 tint, val shade) =>
         {
+            place();
             color = tint * shade;
             fill();
         });
 
-        Show(() => face(Rect(30, 30), Color, random(0.8f, 1f)), when: () => Visible);
+        Show(() => face(Shapes.Rect, Color, random(0.8f, 1f)), when: () => Visible);
     }
 }
 ```
@@ -256,8 +357,9 @@ What a change costs:
 | change | example | cost |
 |---|---|---|
 | a value | `Color`, `Hover ? HoverColor : Color` | rewrites its floats |
-| a shape from `Shapes` | `Shapes.RoundRect(Width, Height, 8)` | rewrites its floats, composes again if it grows |
-| a polygon, a text or a texture | `Rect(30, 30)`, `text(Title)` | composes again |
+| the size of the view | `Width`, `Height` | rewrites the floats of the view; composes again if it draws a text or a canvas |
+| a shape with values | `Shapes.RoundRect(Radius)` | rewrites its floats |
+| a polygon, a text or a texture | `Shapes.Circle(Points)`, `text(Title)` | composes again |
 | the shader | `buffered(() => Face)` | composes again |
 | `when:` | `() => Visible` | rewrites the depth of its rows |
 
@@ -278,29 +380,28 @@ void Design()
 ```cs
 public interface Panel : View
 {
-    [Default(80)] float Width { get; set; }
-    [Default(40)] float Height { get; set; }
+    [Default(80f)] new float Width { get; set; }
+    [Default(40f)] new float Height { get; set; }
     Polygon Shape { get; set; }
 
     void Design()
     {
-        bind(() => Shape == Shapes.RoundRect(Width, Height, 10));
+        bind(() => Shape == Shapes.RoundRect(10));
         var fill = buffered(Shaders.Fill);
         Show(() => fill(Shape, new Vec4(1, 0, 0, 1)));
     }
 }
 ```
 
-Panels of any size share one draw call, and a new `Width` only rewrites floats. `shape(...)` creates others:
+Panels of any size share one draw call, and a new `Width` only rewrites floats. `Shapes` has `Rect`, `Ellipse`, `Circle(points)`, `RoundRect(radius)` and `Polygon(points)`, all from (-1, -1) to (1, 1). `shape(...)` creates others with values on the buffers:
 
 ```cs
 static Shape<float> Diamond = shape(
-    (val size) => { var p = pos; pos = vec(p.x * size, p.y * size, p.z); },
-    Polygons.Ellipse(1, 1, 4),
-    size => new Area(-size, -size, 2 * size, 2 * size));
+    (val size) => scale(size),
+    Shapes.Circle(4));
 ```
 
-The first function moves the points on the GPU and must keep their order. The last one gives the bounds used by events and clipping.
+The function moves the points on the GPU before `place()` and must keep their order.
 
 ### Draw children, clip and scroll
 
@@ -310,13 +411,11 @@ public interface Scroll : View
     float ScrollY { get; set; }
     View[] Controls { get; set; }
 
-    Area Area => new(0, 0, 200, 300);   // the region that receives the mouse
-
     void Design()
     {
         Show(() =>
         {
-            Clip(0, 0, 200, 300);
+            Clip(0, 0, Width, Height);
             Offset(0, ScrollY);
             Show(Controls);
         });
@@ -324,7 +423,16 @@ public interface Scroll : View
 }
 ```
 
-Without `Area`, the mouse uses the bounds of what the view draws.
+The mouse goes to the rectangle of the view, given by its position and its size.
+
+### Zoom the screen
+
+```cs
+App.Zoom = 2;                    // every place() scales from the corner of the window
+App.Pan = new Vec2(-200, -100);  // and moves after the zoom
+```
+
+The mouse is converted back, so the views receive it where they appear.
 
 ### Draw with a canvas
 
@@ -345,6 +453,8 @@ public interface Chart : View
     }
 }
 ```
+
+A canvas draws in pixels from the corner of the view.
 
 ### Handle events
 
@@ -369,6 +479,19 @@ public interface Field : View
 The mouse goes to the view in front and bubbles to the parents until `StopPropagation()`. The keyboard goes to the focused view, and Tab moves the focus.
 
 # Versions
+
+### Pamella 4.0.0
+
+ - ![](https://img.shields.io/badge/new-green) Every view has `Width` and `Height`, with `width:` and `height:` on every constructor function; the mouse uses the rectangle of the view.
+ - ![](https://img.shields.io/badge/new-green) `place()`, `scale(...)`, `vw`, `vh`, `vx` and `vy` inside shaders: shapes go from (-1, -1) to (1, 1) and `place()` fits them on the view.
+ - ![](https://img.shields.io/badge/new-green) `App.Zoom` and `App.Pan` transform the whole screen, and the mouse is converted back.
+ - ![](https://img.shields.io/badge/new-green) `SubShader` properties: a view calls them inside its shaders and the parent replaces them, with `bind` or an argument.
+ - ![](https://img.shields.io/badge/new-green) `Shapes.Circle(points)` and `Shapes.Polygon(points)`, and `text(...)` aligns on the view with `horizontal:` and `vertical:`.
+ - ![](https://img.shields.io/badge/update-blue) Resizing a view rewrites its floats, without repaint or composition.
+ - ![](https://img.shields.io/badge/update-blue) `Shaders.Fill` and the canvas call `place()`.
+ - ![](https://img.shields.io/badge/update-blue) A shader that fails to compile or reads a property is reported for its view, and the frame goes on.
+ - ![](https://img.shields.io/badge/removed-red) `Rect(width, height)`, the `Area` property of views and the bounds of `shape(...)`.
+ - ![](https://img.shields.io/badge/removed-red) The size arguments of `Shapes.Rect`, `Shapes.Ellipse` and `Shapes.RoundRect`: the size comes from the view.
 
 ### Pamella 3.3.0
 
