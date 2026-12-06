@@ -370,6 +370,14 @@ The mouse goes to the view in front and bubbles to the parents until `StopPropag
 
 # Versions
 
+### Pamella 3.3.0
+
+ - ![](https://img.shields.io/badge/new-green) `key:` on every constructor function: the state of a child follows its key when a list changes and on hot reload.
+ - ![](https://img.shields.io/badge/update-blue) A child declared in Design no longer takes the state of another child, and its State runs.
+ - ![](https://img.shields.io/badge/update-blue) A child made again inside a step replaces the previous instance, which leaves the tree.
+ - ![](https://img.shields.io/badge/update-blue) Writing to a computed bind throws; binds over `+`, `-`, `*`, `/` and `-x` still go both ways.
+ - ![](https://img.shields.io/badge/update-blue) README rewritten around examples.
+
 ### Pamella 3.2.0
 
  - ![](https://img.shields.io/badge/new-green) `buffered(...)` creates a `BufferedShader` from a shader, a function that reads one, or a new shader with inferred types.
