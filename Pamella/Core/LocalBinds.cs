@@ -31,13 +31,22 @@ static class LocalBinds
             if (node is null || Found)
                 return node;
 
-            Found = node.NodeType is not (ExpressionType.MemberAccess or ExpressionType.Constant
-                or ExpressionType.Convert or ExpressionType.Parameter
-                or ExpressionType.Add or ExpressionType.Subtract
-                or ExpressionType.Multiply or ExpressionType.Divide
-                or ExpressionType.Negate or ExpressionType.Not);
+            Found = !Reversible(node);
             return Found ? node : base.Visit(node);
         }
+
+        static bool Reversible(Expression node) => node switch
+        {
+            BinaryExpression { NodeType: ExpressionType.Add or ExpressionType.Subtract
+                or ExpressionType.Multiply or ExpressionType.Divide } binary
+                => binary.Method is null
+                    && binary.Left.Type == binary.Right.Type
+                    && binary.Type == binary.Left.Type,
+            UnaryExpression { NodeType: ExpressionType.Negate or ExpressionType.Not } unary
+                => unary.Method is null,
+            _ => node.NodeType is ExpressionType.MemberAccess or ExpressionType.Constant
+                or ExpressionType.Convert or ExpressionType.Parameter
+        };
     }
 
     static readonly ConditionalWeakTable<LambdaExpression, State> states = [];
@@ -112,12 +121,8 @@ static class LocalBinds
     static void Computed<T>(ViewNode target, string property, Func<object> function)
     {
         var box = Binding.Get(target).Dictionary.GetBox(property, typeof(T));
-        ComputedBox<T> value = null;
-        value = new ComputedBox<T>(() => (T)function(), placed =>
-        {
-            Box.SetInner(box, new ValueBox<T>(placed));
-            value.Dispose();
-        });
+        var value = new ComputedBox<T>(() => (T)function(), placed => throw new InvalidOperationException(
+            $"{property} is computed by a bind inside Design whose expression has no inverse, so it cannot receive values. Change the values the bind reads instead."));
         Box.SetInner(box, value);
         target.AddCleanup(value.Dispose);
         target.MarkLocal(property);

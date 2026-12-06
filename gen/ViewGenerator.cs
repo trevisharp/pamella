@@ -538,6 +538,7 @@ public class ViewGenerator : IIncrementalGenerator
             code.AppendLine("        }");
             code.AppendLine($"        else if ({parameter} is not null)");
             code.AppendLine("        {");
+            code.AppendLine($"            global::Pamella.ViewFactory.Release(view, \"{name}\");");
             code.AppendLine($"            view.{name} = {parameter};");
             code.AppendLine($"            global::Pamella.ViewFactory.MarkArgument(view, \"{name}\");");
             code.AppendLine("        }");
@@ -548,6 +549,7 @@ public class ViewGenerator : IIncrementalGenerator
         {
             code.AppendLine($"        if ({parameter} is not null)");
             code.AppendLine("        {");
+            code.AppendLine($"            global::Pamella.ViewFactory.Release(view, \"{name}\");");
             code.AppendLine($"            view.{name} = {parameter};");
             code.AppendLine($"            global::Pamella.ViewFactory.MarkArgument(view, \"{name}\");");
             if (HoldsView(property.Symbol.Type))
@@ -558,6 +560,7 @@ public class ViewGenerator : IIncrementalGenerator
 
         code.AppendLine($"        if ({parameter}.HasValue)");
         code.AppendLine("        {");
+        code.AppendLine($"            global::Pamella.ViewFactory.Release(view, \"{name}\");");
         code.AppendLine($"            view.{name} = {parameter}.Value;");
         code.AppendLine($"            global::Pamella.ViewFactory.MarkArgument(view, \"{name}\");");
         code.AppendLine("        }");

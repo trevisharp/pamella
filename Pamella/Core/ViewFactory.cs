@@ -174,6 +174,28 @@ public static class ViewFactory
         => new ComputedBox<T>(() => (T)function());
 
     /// <summary>
+    /// Remove the binding a property got inside Design, so an argument replaces it.
+    /// </summary>
+    public static void Release(View view, string property)
+    {
+        if (!((ViewNode)(object)view).IsLocal(property))
+            return;
+
+        var type = view.GetType().GetProperty(property).PropertyType;
+        typeof(ViewFactory)
+            .GetMethod(nameof(ReleaseBox), BindingFlags.NonPublic | BindingFlags.Static)
+            .MakeGenericMethod(type)
+            .Invoke(null, [ view, property ]);
+    }
+
+    static void ReleaseBox<T>(View view, string property)
+    {
+        var box = Binding.Get(view).Dictionary.GetBox(property, typeof(T));
+        (Box.GetInner(box) as IDisposable)?.Dispose();
+        Box.SetInner(box, new ValueBox<T>(default(T)));
+    }
+
+    /// <summary>
     /// Get if a property got a binding inside Design, which a default value must not replace.
     /// </summary>
     public static bool IsLocal(View view, string property)
