@@ -274,8 +274,8 @@ Badge(face: bind(() => Glow));
 public interface Badge : View
 {
     Vec4 Tint { get; set; }
-    Shader<Polygon> Transform { get; set; }
-    Shader<Polygon, Vec4> Style { get; set; }
+    Shader Transform { get; set; }
+    Shader<vec4> Style { get; set; }
 
     void Design()
     {
@@ -284,9 +284,9 @@ public interface Badge : View
 
         var face = buffered((vec4 tint) =>
         {
-            shader(Transform)();
+            Transform();
             place();
-            shader(Style)(tint);
+            Style(tint);
             fill();
         });
         Show(() => face(Shapes.RoundRect(8), Tint));
@@ -295,12 +295,12 @@ public interface Badge : View
 ```
 
 ```cs
-static Shader<Polygon, Vec4> Glass = shader((vec4 tint) => color = (tint.x, tint.y, tint.z, .5f));
+static Shader<vec4> Glass = shader((vec4 tint) => color = (tint.x, tint.y, tint.z, .5f));
 
 Badge(style: bind(() => Glass), transform: shader(() => scale(.8f)));
 ```
 
-Inside a shader, `shader(Style)` runs the other shader as a part of it, with the polygon implied, as Radiance does with a render inside a render. The shader reads no property of the view other than its shaders: send the values as arguments. Each set of shaders it calls compiles once, views with the same set share a draw call, and a new shader from the parent composes again without a repaint.
+A shader typed with shader values, as `Shader<vec4>`, runs inside another shader with the polygon implied, as Radiance does with a render inside a render. `Shader<Vec4>` is still a shader that draws, with the polygon given before. The shader reads no property of the view other than its shaders: send the values as arguments. Each set of shaders it calls compiles once, views with the same set share a draw call, and a new shader from the parent composes again without a repaint.
 
 ### Repaint only what changes
 
@@ -478,6 +478,10 @@ public interface Field : View
 The mouse goes to the view in front and bubbles to the parents until `StopPropagation()`. The keyboard goes to the focused view, and Tab moves the focus.
 
 # Versions
+
+### Pamella 4.0.2
+
+ - ![](https://img.shields.io/badge/new-green) `Shader<vec4>` and the other shader value types: a shader called inside another, with the polygon implied, as `Style(tint)`. `Shader` without arguments works the same when only the polygon is missing.
 
 ### Pamella 4.0.1
 
