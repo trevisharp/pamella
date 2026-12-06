@@ -12,6 +12,7 @@ using Radiance;
 using Radiance.Bufferings;
 using Radiance.Contexts;
 using Radiance.Primitives;
+using Radiance.Shaders;
 
 namespace Pamella;
 
@@ -240,10 +241,19 @@ sealed class ShaderApplication : DrawingResource
             .Where(slot => slots[slot] == empty)
             .Select(slot => slot == 0 ? "Polygon" : definition.TextureSlots[slot - 1] ? "texture" : "float");
         var wanted = arguments.SelectMany(Kinds);
-        return free.SequenceEqual(wanted)
+        if (free.SequenceEqual(wanted))
+            return null;
+
+        return slots[0] == empty && arguments.All(Inner) && free.Skip(1).SequenceEqual(wanted)
             ? null
             : $"expects ({string.Join(", ", free)})";
     }
+
+    /// <summary>
+    /// Get if a type is a value of a shader, so the shader is called inside another with the polygon implied.
+    /// </summary>
+    static bool Inner(Type type)
+        => typeof(ShaderObject).IsAssignableFrom(type);
 
     static string[] Kinds(Type type)
     {
@@ -257,12 +267,23 @@ sealed class ShaderApplication : DrawingResource
             return [ "float", "float", "float", "float" ];
         if (type == typeof(float) || type == typeof(int) || type == typeof(double))
             return [ "float" ];
+        if (type == typeof(vec2))
+            return [ "float", "float" ];
+        if (type == typeof(vec3))
+            return [ "float", "float", "float" ];
+        if (type == typeof(vec4))
+            return [ "float", "float", "float", "float" ];
+        if (type == typeof(val))
+            return [ "float" ];
         return [ "texture" ];
     }
 
     protected override void Run(object[] args)
     {
-        if (RenderContext.GetContext() is null && PaintList.Current is null)
+        var inside = RenderContext.GetContext() is not null;
+        if (!inside && (args.Any(arg => arg is ShaderObject) || args.Length == 0 && slots[0] == empty))
+            throw new InvalidOperationException("A shader without its polygon can only be called inside another shader.");
+        if (!inside && PaintList.Current is null)
             throw new InvalidOperationException("A shader can only be called inside Paint.");
 
         Apply(null, args);
