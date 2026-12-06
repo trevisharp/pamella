@@ -67,6 +67,7 @@ sealed class ShaderDefinition
     public const int ViewFloats = 5;
 
     public int FloatCount { get; }
+    public MethodInfo Method => original.Method;
     public Render Direct => direct ??= new Render(original);
 
     /// <summary>
@@ -225,6 +226,11 @@ sealed class ShaderApplication : DrawingResource
     /// Get the definition to draw, the variant for the sub shaders of the view when it reads them.
     /// </summary>
     public ShaderDefinition Current => family?.Current(function) ?? definition;
+
+    /// <summary>
+    /// Get the function that created this shader.
+    /// </summary>
+    public MethodInfo Method => definition.Method;
 
     protected override string Family => "Shader";
 

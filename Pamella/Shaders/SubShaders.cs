@@ -11,42 +11,7 @@ using Blindness.Bind;
 namespace Pamella;
 
 /// <summary>
-/// Represents a part of a shader that a view exposes, called inside the body of its shaders.
-/// </summary>
-public delegate void SubShader();
-
-/// <summary>
-/// Represents a part of a shader that a view exposes, called inside the body of its shaders.
-/// </summary>
-public delegate void SubShader<in T1>(T1 a1);
-
-/// <summary>
-/// Represents a part of a shader that a view exposes, called inside the body of its shaders.
-/// </summary>
-public delegate void SubShader<in T1, in T2>(T1 a1, T2 a2);
-
-/// <summary>
-/// Represents a part of a shader that a view exposes, called inside the body of its shaders.
-/// </summary>
-public delegate void SubShader<in T1, in T2, in T3>(T1 a1, T2 a2, T3 a3);
-
-/// <summary>
-/// Represents a part of a shader that a view exposes, called inside the body of its shaders.
-/// </summary>
-public delegate void SubShader<in T1, in T2, in T3, in T4>(T1 a1, T2 a2, T3 a3, T4 a4);
-
-/// <summary>
-/// Represents a part of a shader that a view exposes, called inside the body of its shaders.
-/// </summary>
-public delegate void SubShader<in T1, in T2, in T3, in T4, in T5>(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5);
-
-/// <summary>
-/// Represents a part of a shader that a view exposes, called inside the body of its shaders.
-/// </summary>
-public delegate void SubShader<in T1, in T2, in T3, in T4, in T5, in T6>(T1 a1, T2 a2, T3 a3, T4 a4, T5 a5, T6 a6);
-
-/// <summary>
-/// Represents the variants of a shader that calls the sub shaders of its view, one for each set of sub
+/// Represents the variants of a shader that calls the shader properties of its view, one for each set of
 /// shaders it called.
 /// </summary>
 sealed class SubShaderFamily
@@ -108,7 +73,7 @@ sealed class SubShaderFamily
 
         if (!reads.IsSubsetOf(allowed))
             throw new InvalidOperationException(
-                $"The shader {method.Name} reads a property of {view.GetType().Name} that is not a SubShader. Send the values as arguments.");
+                $"The shader {method.Name} reads a property of {view.GetType().Name} that is not a shader. Send the values as arguments.");
 
         called ??= all.Where(property => reads.Contains(boxes[property])).ToArray();
     }
@@ -145,14 +110,12 @@ sealed class SubShaderFamily
 
     static string Identity(PropertyInfo property, object value)
     {
-        if (value is not Delegate sub)
+        if (value is not Delegate shader)
             return "-";
 
-        if (!ShaderDefinition.CapturesNothing(sub))
-            throw new InvalidOperationException(
-                $"The sub shader {property.Name} captures a variable. Send the values as arguments.");
-
-        return $"{sub.Method.Module.ModuleVersionId}:{sub.Method.MetadataToken}";
+        var method = (shader.Target as ShaderApplication)?.Method
+            ?? throw new InvalidOperationException($"The shader {property.Name} needs to be created by shader(...).");
+        return $"{method.Module.ModuleVersionId}:{method.MetadataToken}";
     }
 
     static INotifyBox Box(object view, PropertyInfo property)
@@ -170,7 +133,7 @@ sealed class SubShaderFamily
             found[type] = properties = type.GetInterfaces()
                 .SelectMany(face => face.GetProperties())
                 .Where(property => property.PropertyType.Namespace == "Pamella"
-                    && property.PropertyType.Name.Split('`')[0] == nameof(SubShader))
+                    && property.PropertyType.Name.Split('`')[0] == nameof(Shader))
                 .GroupBy(property => property.Name)
                 .Select(group => group.First())
                 .ToArray();

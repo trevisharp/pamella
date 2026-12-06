@@ -502,7 +502,7 @@ public class ViewGenerator : IIncrementalGenerator
     static bool IsDrawing(ITypeSymbol type)
         => type.TypeKind == TypeKind.Delegate
             && type.ContainingNamespace?.ToDisplayString() == "Pamella"
-            && type.Name is "Shader" or "Canvas" or "SubShader";
+            && type.Name is "Shader" or "Canvas";
 
     static bool HoldsView(ITypeSymbol type)
     {
