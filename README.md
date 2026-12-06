@@ -13,7 +13,7 @@ A library to create desktop apps in a beautiful way, rendered on the GPU.
 
 Pamella is a replacement for Windows Forms where everything is drawn on the GPU. It is built over two libraries: [Radiance](https://github.com/trevisharp/radiance), for the OpenGL rendering and the shader DSL, and [Blindness](https://github.com/trevisharp/blindness), for dependency injection, binding, generated nodes and hot reload.
 
-Components are interfaces. A source generator implements them, creates a constructor function for each one and keeps their state across hot reloads. You draw with shaders written in C#, and Pamella batches the calls of all components with the same shader into a few draw calls.
+Components are interfaces, drawn with shaders written in C#. Pamella generates a constructor function for each one, keeps their state across hot reloads and batches the draws of all components into a few draw calls.
 
 # How to install
 
@@ -48,64 +48,65 @@ public interface Home : View
 }
 ```
 
-Pamella adds the global usings for `Radiance`, `Pamella` and the generated components, so no `using` is needed. Run with `dotnet run` and edit the code: hot reload applies the changes and keeps the state of the app.
+Run with `dotnet run` and edit the code while the app is open: hot reload applies the change and keeps the state. No `using` is needed, Pamella adds them.
 
-### Understand the lifecycle
-
-```cs
-public interface Profile : View
-{
-    string Name { get; set; }
-
-    void Design() { }              // resources and Show(...), which records what is drawn
-    void Behaviour() { }           // events of this view, runs again on hot reload
-    async Task State() { }         // loads data once, never runs again on hot reload
-    void Load() { }                // runs when the view enters the tree
-    void Tick(float dt) { }        // runs on each frame
-    void Unload() { }              // runs when the view leaves the tree
-}
-```
-
-Every member is optional. Inside `Design`, each `Show` call adds a step to what the view draws, in order: `Show(() => ...)` for code, `Show(child)` for a child view and `Show(shader)` for a `Shader` with all its arguments. The steps only run again when the view is invalidated, and each one takes an optional `when:`.
-
-```cs
-void Design()
-{
-    Shader background = shader(Shaders.Fill)(Rect(80, 40), new Vec4(.2f, .2f, .2f, 1f));
-    Show(background);
-    Show(Tag("new", face: bind(() => Selected ? SelectedFace : NormalFace)));
-}
-```
-
-### Create components with constructor functions
+### Write a component
 
 ```cs
 public interface Tag : View
 {
-    [Required] string Text { get; set; }
-    [Default(16f)] float Size { get; set; }
-    Shader<Polygon, Vec4> Face { get; set; }
-    [Private] int Hovers { get; set; }
+    [Required] string Text { get; set; }      // first parameter, mandatory
+    [Default(16f)] float Size { get; set; }   // used when the argument is missing
+    [Private] int Hovers { get; set; }        // state, not a parameter
+    Shader<Polygon, Vec4> Face { get; set; }  // a parent can change the look
 
     void Design()
     {
         Face ??= Shaders.Fill;
-
         Show(() => Face(Rect(Size * Text.Length, Size * 2), (1f, 1f, 1f, 1f)));
     }
 }
 ```
 
-Each property becomes an optional parameter of the generated function `Tag(...)`, including the shaders, so a parent can change the look of a child:
+Each component gets a constructor function with its properties as optional parameters:
 
 ```cs
 var tag = Tag("new", x: 10, y: 20, size: 24f);
 var custom = Tag("hot", face: MyShader);
 ```
 
- - `[Required]` makes the parameter mandatory and puts it first.
- - `[Default(value)]` sets the value used when the argument is missing.
- - `[Private]` keeps the property out of the function.
+### Understand the lifecycle
+
+```cs
+public interface Profile : View
+{
+    void Design() { }              // what the view shows, with Show(...)
+    void Behaviour() { }           // events, runs again on hot reload
+    async Task State() { }         // loads data once, survives hot reload
+    void Load() { }                // the view entered the tree
+    void Tick(float dt) { }        // each frame
+    void Unload() { }              // the view left the tree
+}
+```
+
+Every member is optional.
+
+### Show what the view draws
+
+```cs
+void Design()
+{
+    Shader background = shader(Shaders.Fill)(Rect(80, 40), new Vec4(.2f, .2f, .2f, 1f));
+
+    Show(background);                                // a shader with all its arguments
+    Show(Tag("new"));                                // a child
+    Show(Items);                                     // many children
+    Show(() => Face(Rect(80, 2), Accent));           // any code
+    Show(Details(), when: () => Expanded);           // only while the condition holds
+}
+```
+
+The steps draw in this order, and run again only when something they read changes.
 
 ### Bind values from the parent
 
@@ -116,41 +117,55 @@ public interface Counter : View
 
     void Design()
     {
-        var content = view(ctx => Tag(
-            text: bind(() => $"{Clicks} clicks"),
-            x: 20, y: 20));
-
-        Show(() => content());
+        Show(Tag(text: bind(() => $"{Clicks} clicks"), x: 20, y: 20));
+        Show(Tag(text: bind(() => Title)));          // a property: linked in both ways
     }
 
     void Behaviour() => OnMouseDown += button => Clicks++;
 }
 ```
 
-`bind(() => Property)` links the two properties in both ways. Other expressions, like the interpolated string, are computed and flow from the parent to the child.
-
 ### Bind values inside the view
 
 ```cs
-public interface Card : View
+public interface Tile : View
 {
-    [Default(60)] float Width { get; set; }
-    [Default(40)] float Height { get; set; }
+    float Width { get; set; }
+    float Height { get; set; }
+    float Margin { get; set; }
+    float Inner { get; set; }
     Polygon Shape { get; set; }
-    string Text { get; set; }
-    string Title { get; set; }
 
     void Design()
     {
-        bind(() => Shape == RoundRect(Width, Height));   // computed when read, again only after a change
-        bind(() => Text == Title);                       // linked in both ways
+        bind(() => Inner == Width - Margin);                     // reversible
+        bind(() => Shape == Shapes.RoundRect(Width, Height, 8)); // computed
     }
-
-    static Polygon RoundRect(float width, float height) => Rect(width, height);
 }
 ```
 
-A `bind(() => A == B)` inside `Design` that is not sent to a view binds a property of the view itself. When `B` is a property, or `+`, `-`, `*` and `/` over properties and constants, the two sides stay linked in both ways. Anything else, like a function call, is computed only when read and again only after a property it read changes, also inside the functions it calls. A pure function that receives the properties is the clearest form. An argument from the parent replaces the bind of the view, and a default value does not.
+```cs
+tile.Inner = 100;            // Width becomes 100 + Margin
+tile.Width = 200;            // Shape is computed again on the next read
+tile.Shape = Rect(10, 10);   // InvalidOperationException: Shape has no inverse
+```
+
+`+`, `-`, `*`, `/` and `-x` are reversed, so the bind goes both ways. Anything else is computed, cached until something it reads changes, and cannot be written. A parent argument replaces the bind: `Tile(shape: Rect(10, 10))`.
+
+### Keep the identity of children
+
+```cs
+void Design()
+{
+    Show(() =>
+    {
+        foreach (var task in Tasks)
+            Show(Row(task.Title, key: task.Id));
+    });
+}
+```
+
+Without `key`, a child made inside a step takes the state of the one that was in its position, and removing the first row moves every state up. With `key`, the state follows the key, when the list changes and on hot reload. Two children with the same key throw an error.
 
 ### Type the shaders
 
@@ -178,7 +193,7 @@ public interface Badge : View
 }
 ```
 
-`Shader<...>` lists the arguments a shader still needs, with the types sent from C#: `Polygon`, `float` and `Vec2` to `Vec4`. Only the shaders a parent can change need a property; the others stay local to `Design`. Assigning a `shader(...)` to a `Shader<...>` checks the arguments when the app runs and throws when they do not match. `shader(Face)` gives back the dynamic form, to fill only some arguments:
+`Shader<...>` lists the arguments a shader still needs, with C# types: `Polygon`, `float` and `Vec2` to `Vec4`. `shader(Face)` gives back a form that accepts some of the arguments:
 
 ```cs
 Glow = shader((vec4 glowColor) => { color = glowColor; fill(); });
@@ -198,79 +213,65 @@ public interface Light : View
 }
 ```
 
-Every property invalidates the view when its value changes, also when it changes by a binding. Use `[Untracked]` for values that are not drawn and `Invalidate()` for changes that are not properties. Moving a view with `LocalX` and `LocalY` does not run the steps again.
+Use `Invalidate()` for changes that are not properties. Moving a view with `LocalX` and `LocalY` does not repaint it.
 
 ### Keep values on the buffers
 
 ```cs
 public interface Cell : View
 {
-    Shader<Polygon, Vec4, float> Face { get; set; }
     Vec4 Color { get; set; }
     bool Visible { get; set; }
-    bool Expanded { get; set; }
 
     void Design()
     {
-        Face ??= shader((vec4 cellColor, val shade) =>
+        var face = buffered((vec4 tint, val shade) =>
         {
-            color = cellColor * shade;
+            color = tint * shade;
             fill();
         });
 
-        var face = buffered(() => Face);
         Show(() => face(Rect(30, 30), Color, random(0.8f, 1f)), when: () => Visible);
-        Show(Details(), when: () => Expanded);
     }
 }
 ```
 
-`buffered(...)` turns a shader into a `BufferedShader`, whose calls inside `Show(() => ...)` keep their values on the GPU buffers. Each argument is evaluated alone and only when a property it reads changes: a new `Color` rewrites only its position on the buffer, without running the steps and without composing the screen again, and `random()` keeps its value. Changing the shader, the polygon or a texture composes the screen again, still without running the steps.
-
-A buffered shader comes from a shader, from a function that reads one, or from a new shader, with its types inferred:
-
 ```cs
-var fill = buffered(Shaders.Fill);              // BufferedShader<Polygon, Vec4>
-var face = buffered(() => Face);                // follows Face, also when a bind replaces it
-var glow = buffered((vec4 tint, val intensity) =>
-{
-    color = tint * intensity;
-    fill();
-});                                             // BufferedShader<Polygon, vec4, val>
-
-Show(() => glow(Shape, Color, Intensity));
-Show(() => glow(BadgeShape, AccentColor, 1f));
+cell.Color = new Vec4(1, 0, 0, 1);   // rewrites 4 floats on the GPU: no repaint, no composition
+cell.Visible = false;                // hides its rows, keeps its place in the order
 ```
 
-A new shader takes the polygon first and up to six values. Its calls receive `float` and `Vec2` to `Vec4`, converted to `val` and `vec2` to `vec4`. One buffered shader serves many `Show` calls, and each keeps its own values, condition and rows.
+`random()` keeps its value when `Color` changes. A buffered shader also comes from a ready shader or from a property:
 
-`when:` shows or hides a step by its depth, keeping its place in the paint order. A hidden step does not receive events, and a hidden `Show(() => ...)` draws the current state when it comes back.
+```cs
+var fill = buffered(Shaders.Fill);   // BufferedShader<Polygon, Vec4>
+var face = buffered(() => Face);     // follows Face, also when a bind replaces it
+
+Show(() => fill(Shape, Color));
+Show(() => fill(Badge, Accent));     // one buffered shader, many calls
+```
+
+What a change costs:
+
+| change | example | cost |
+|---|---|---|
+| a value | `Color`, `Hover ? HoverColor : Color` | rewrites its floats |
+| a shape from `Shapes` | `Shapes.RoundRect(Width, Height, 8)` | rewrites its floats, composes again if it grows |
+| a polygon, a text or a texture | `Rect(30, 30)`, `text(Title)` | composes again |
+| the shader | `buffered(() => Face)` | composes again |
+| `when:` | `() => Visible` | rewrites the depth of its rows |
+
+`when:` on code, children and shaders that are not buffered runs the steps of the view again instead.
+
+### Share a value between views
 
 ```cs
 void Design()
 {
-    shared("selection", () => Selected);    // every Cell with this key has the same Selected
-    shared(() => Row, () => Hover);          // the Cells with the same Row share Hover
-    Show(() => face(Rect(30, 30), Hover || Selected ? HoverColor : Color, 1f));
+    shared("selection", () => Selected);    // every Cell has the same Selected
+    shared(() => Row, () => Hover);          // the Cells of a Row share Hover
 }
 ```
-
-`shared(key, () => Property)` makes the views of the same type with the same key use one value for the property: changing it on one view changes it on all, also in events and in `Behaviour`. The key is a value, or a function whose result defines the group.
-
-What each part of a buffered call costs when it changes:
-
-| argument | example | when it changes |
-|---|---|---|
-| property, or expression over properties | `Color`, `Hover ? HoverColor : Color` | rewrites its floats on the buffer |
-| constant | `1f`, `new Vec4(1, 0, 0, 1)` | written once |
-| `random()`, `random(min, max)` | `random(0.8f, 1f)` | written once for each view |
-| shape from `Shapes` or `shape(...)` | `Shapes.RoundRect(Width, Height, Radius)` | rewrites its floats; composes again only when it grows past the area it had |
-| polygon or text | `Rect(30, 30)`, `text(Title)` | composes again, without running the steps |
-| texture | `Image` | composes again, without running the steps |
-| the shader | `buffered(() => Face)` | composes again, without running the steps |
-| `when:` | `() => Visible` | rewrites the depth of its rows |
-
-An argument can call functions and read properties of other views; every property it reads is followed. `dynamic` values and tuple literals cannot be used inside the expression.
 
 ### Draw shapes that share a batch
 
@@ -279,19 +280,18 @@ public interface Panel : View
 {
     [Default(80)] float Width { get; set; }
     [Default(40)] float Height { get; set; }
-    [Default(10)] float Radius { get; set; }
     Polygon Shape { get; set; }
 
     void Design()
     {
-        bind(() => Shape == Shapes.RoundRect(Width, Height, Radius));
+        bind(() => Shape == Shapes.RoundRect(Width, Height, 10));
         var fill = buffered(Shaders.Fill);
         Show(() => fill(Shape, new Vec4(1, 0, 0, 1)));
     }
 }
 ```
 
-`Shapes.Rect`, `Shapes.Ellipse` and `Shapes.RoundRect` move the points of a shared geometry on the GPU, with their corner on the origin of the view, like `Rect`. Panels of any size share one draw call, and a new `Width` only rewrites floats. `shape(...)` creates others from a geometry, the code that moves its points and its bounds on the CPU, used by events and clipping:
+Panels of any size share one draw call, and a new `Width` only rewrites floats. `shape(...)` creates others:
 
 ```cs
 static Shape<float> Diamond = shape(
@@ -300,7 +300,7 @@ static Shape<float> Diamond = shape(
     size => new Area(-size, -size, 2 * size, 2 * size));
 ```
 
-The code must keep the order of the points, so the geometry is filled the same way.
+The first function moves the points on the GPU and must keep their order. The last one gives the bounds used by events and clipping.
 
 ### Draw children, clip and scroll
 
@@ -310,7 +310,7 @@ public interface Scroll : View
     float ScrollY { get; set; }
     View[] Controls { get; set; }
 
-    Area Area => new(0, 0, 200, 300);
+    Area Area => new(0, 0, 200, 300);   // the region that receives the mouse
 
     void Design()
     {
@@ -324,7 +324,7 @@ public interface Scroll : View
 }
 ```
 
-The order of the `Show` calls is the order on the screen. `Area` sets the region that receives the mouse; without it, Pamella uses the bounds of what the view draws.
+Without `Area`, the mouse uses the bounds of what the view draws.
 
 ### Draw with a canvas
 
@@ -341,12 +341,10 @@ public interface Chart : View
             g.DrawString("Hello", 24, new Vec4(1, 1, 1, 1), 0, 60);
         });
 
-        Show(() => art(30f));
+        Show(() => art(30f));   // send values as arguments, a canvas cannot capture variables
     }
 }
 ```
-
-A cached canvas cannot capture variables: send the values as arguments.
 
 ### Handle events
 
@@ -368,7 +366,7 @@ public interface Field : View
 }
 ```
 
-Mouse events go to the view in front of the cursor and bubble to the parents until `StopPropagation()` is called. Keyboard events go to the focused view, and Tab moves the focus.
+The mouse goes to the view in front and bubbles to the parents until `StopPropagation()`. The keyboard goes to the focused view, and Tab moves the focus.
 
 # Versions
 
