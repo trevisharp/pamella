@@ -38,6 +38,7 @@ public abstract partial class ViewNode : Node
     readonly HashSet<string> locals = [];
     HashSet<INotifyBox> paintReads = [];
     bool designing;
+    int paintPass;
     IBox<float, float> localX, localY;
 
     internal PaintList PaintOps { get; } = new();
@@ -45,6 +46,8 @@ public abstract partial class ViewNode : Node
     internal ContextNode Context { get; private set; }
     internal bool Mounted { get; private set; }
     internal bool Painted { get; private set; }
+    internal bool Declared { get; } = Owner is { designing: true };
+    internal int ShownIn { get; private set; } = -1;
     internal ViewEvents Events { get; private set; }
     internal Layer ViewLayer { get; set; }
     internal int ComposedAt { get; set; } = -1;
@@ -59,6 +62,7 @@ public abstract partial class ViewNode : Node
 
     internal float LocalXValue => (localX ??= Binding.Get(this).Dictionary.GetOrCreate<float>("LocalX")).Open();
     internal float LocalYValue => (localY ??= Binding.Get(this).Dictionary.GetOrCreate<float>("LocalY")).Open();
+    internal object KeyValue => Binding.Get(this).Dictionary.GetOrCreate<object>("Key").Open();
 
     internal float GlobalX => ParentNode is null
         ? LocalXValue
@@ -315,13 +319,20 @@ public abstract partial class ViewNode : Node
 
         var child = (ViewNode)(object)view;
         AddChild(child);
+        child.EnsureReady(this, SlotOf(child));
+        child.ShownIn = paintPass;
+        PaintOps.AddChild(child);
+    }
 
+    string SlotOf(ViewNode child)
+    {
         var type = child.GetType().FullName;
+        if (child.KeyValue is { } key)
+            return $"{type}:{key}";
+
         slotCounters.TryGetValue(type, out var index);
         slotCounters[type] = index + 1;
-
-        child.EnsureReady(this, $"{type}#{index}");
-        PaintOps.AddChild(child);
+        return $"{type}#{index}";
     }
 
     /// <summary>
@@ -330,11 +341,47 @@ public abstract partial class ViewNode : Node
     internal void EnsureReady(ViewNode parent, string slot)
     {
         if (!Mounted)
-            Mount(parent?.EnsureContext().GetChild(slot) ?? new ContextNode(null, slot));
+            Mount(parent?.ContextFor(this, slot) ?? new ContextNode(null, slot));
 
         if (!Painted)
             Repaint();
     }
+
+    /// <summary>
+    /// Get the context of a child. A child made inside a step replaces the one made there before;
+    /// a child made inside Design never takes the context of another one alive.
+    /// </summary>
+    ContextNode ContextFor(ViewNode child, string slot)
+    {
+        var context = EnsureContext();
+        var target = context.GetChild(slot);
+        if (Holder(target, child) is not { } holder)
+            return target;
+
+        if (!holder.Declared && !child.Declared && !ShownNow(holder))
+            return target;
+
+        if (child.KeyValue is { } key)
+            throw new InvalidOperationException(
+                $"{Name(this)} shows two {Name(child)} views with the key '{key}'. Give each one its own key.");
+
+        for (int i = 1; ; i++)
+        {
+            target = context.GetChild($"{slot}.{i}");
+            if (Holder(target, child) is null)
+                return target;
+        }
+    }
+
+    bool ShownNow(ViewNode child)
+        => child.ParentNode == this && child.ShownIn == paintPass;
+
+    static ViewNode Holder(ContextNode context, ViewNode child)
+        => context.Instance is { Mounted: true } other
+            && other != child
+            && other.Generation == child.Generation
+                ? other
+                : null;
 
     internal ContextNode EnsureContext()
         => Context ?? new ContextNode(null, GetType().FullName);
@@ -345,10 +392,13 @@ public abstract partial class ViewNode : Node
             return;
 
         var old = context.Instance;
-        var reloading = old is not null && old != this;
+        var reloading = old is not null && old != this && old.Generation != Generation;
+        var replacing = old is { Mounted: true } && old != this && !reloading;
         Context = context;
-        if (reloading)
+        if (reloading || replacing)
             TakeOver(old);
+        if (replacing)
+            old.Retire();
         context.Instance = this;
 
         var previous = Owner;
@@ -426,6 +476,7 @@ public abstract partial class ViewNode : Node
     {
         PaintOps.Clear();
         slotCounters.Clear();
+        paintPass++;
         Painted = true;
         Scene.MarkComposition();
 
@@ -512,6 +563,15 @@ public abstract partial class ViewNode : Node
 
         foreach (var child in children.ToArray())
             child.Detach();
+    }
+
+    /// <summary>
+    /// Leave the tree after a new instance took the place of this one.
+    /// </summary>
+    void Retire()
+    {
+        ParentNode?.children.Remove(this);
+        Detach();
     }
 
     /// <summary>

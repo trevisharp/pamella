@@ -268,10 +268,7 @@ public abstract partial class ViewNode
     internal int Generation { get; } = HotReload.Generation;
 
     internal void MarkArgument(string property)
-    {
-        if (HotReload.Enabled)
-            arguments.Add(property);
-    }
+        => arguments.Add(property);
 
     IEnumerable<PropertyInfo> DataProperties => GetType()
         .GetProperties()

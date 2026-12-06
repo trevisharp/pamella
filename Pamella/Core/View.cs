@@ -32,6 +32,11 @@ public interface View : INode
     float LocalY { get; set; }
 
     /// <summary>
+    /// Get or set the identity of this view among the children of its parent, kept by hot reload.
+    /// </summary>
+    object Key { get; set; }
+
+    /// <summary>
     /// Get the horizontal position on the window.
     /// </summary>
     float X => Self.GlobalX;
