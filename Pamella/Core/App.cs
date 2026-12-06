@@ -51,6 +51,37 @@ sealed class UiContext : SynchronizationContext
 /// </summary>
 public static class App
 {
+    static float zoom = 1;
+    static Vec2 pan = new(0, 0);
+
+    /// <summary>
+    /// Get or set the scale of the whole screen, applied by place() and reverted for the mouse.
+    /// </summary>
+    public static float Zoom
+    {
+        get => zoom;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(Zoom));
+            zoom = value;
+            Scene.RequestFrame();
+        }
+    }
+
+    /// <summary>
+    /// Get or set the movement of the whole screen in pixels, applied by place() after the zoom.
+    /// </summary>
+    public static Vec2 Pan
+    {
+        get => pan;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(Pan));
+            pan = value;
+            Scene.RequestFrame();
+        }
+    }
+
     /// <summary>
     /// Open the window showing a view. Returns when the window closes.
     /// </summary>

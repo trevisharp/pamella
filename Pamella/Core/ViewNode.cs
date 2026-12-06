@@ -39,7 +39,7 @@ public abstract partial class ViewNode : Node
     HashSet<INotifyBox> paintReads = [];
     bool designing;
     int paintPass;
-    IBox<float, float> localX, localY;
+    IBox<float, float> localX, localY, width, height;
 
     internal PaintList PaintOps { get; } = new();
     internal ViewNode ParentNode { get; set; }
@@ -54,6 +54,7 @@ public abstract partial class ViewNode : Node
     internal int Region { get; set; } = -1;
     internal float ComposedX { get; set; }
     internal float ComposedY { get; set; }
+    internal bool ComposedShifts { get; set; }
     internal float ParentOffsetX { get; set; }
     internal float ParentOffsetY { get; set; }
     internal bool Shown { get; set; } = true;
@@ -62,6 +63,8 @@ public abstract partial class ViewNode : Node
 
     internal float LocalXValue => (localX ??= Binding.Get(this).Dictionary.GetOrCreate<float>("LocalX")).Open();
     internal float LocalYValue => (localY ??= Binding.Get(this).Dictionary.GetOrCreate<float>("LocalY")).Open();
+    internal float WidthValue => (width ??= Binding.Get(this).Dictionary.GetOrCreate<float>("Width")).Open();
+    internal float HeightValue => (height ??= Binding.Get(this).Dictionary.GetOrCreate<float>("Height")).Open();
     internal object KeyValue => Binding.Get(this).Dictionary.GetOrCreate<object>("Key").Open();
 
     internal float GlobalX => ParentNode is null
@@ -83,8 +86,6 @@ public abstract partial class ViewNode : Node
     protected internal virtual Task CallUnload() => null;
     protected internal virtual bool HasTick => false;
     protected internal virtual void CallTick(float dt) { }
-    protected internal virtual bool HasArea => false;
-    protected internal virtual Area CallArea() => default;
     protected internal virtual void WireInvalidation() { }
 
     /// <summary>
@@ -185,7 +186,7 @@ public abstract partial class ViewNode : Node
     /// Get if a change of a property needs a new Paint. Values only read by buffered draws do not.
     /// </summary>
     bool Repaints(object box)
-        => retained.Count == 0 || HasArea || paintReads.Contains((INotifyBox)box);
+        => retained.Count == 0 || paintReads.Contains((INotifyBox)box);
 
     static bool IsLazy<T>(object box)
     {
@@ -457,15 +458,28 @@ public abstract partial class ViewNode : Node
 
     void WatchPosition()
     {
-        var x = Binding.Get(this).Dictionary.GetOrCreate<float>("LocalX");
-        var y = Binding.Get(this).Dictionary.GetOrCreate<float>("LocalY");
+        var dictionary = Binding.Get(this).Dictionary;
+        var x = (INotifyBox)dictionary.GetOrCreate<float>("LocalX");
+        var y = (INotifyBox)dictionary.GetOrCreate<float>("LocalY");
+        var w = (INotifyBox)dictionary.GetOrCreate<float>("Width");
+        var h = (INotifyBox)dictionary.GetOrCreate<float>("Height");
         Action moved = Scene.MarkComposition;
-        ((INotifyBox)x).Changed += moved;
-        ((INotifyBox)y).Changed += moved;
+        Action resized = () =>
+        {
+            Scene.Resize(this);
+            if (Events?.Resize is Action<float, float> handler)
+                Scene.Guard(this, () => handler(WidthValue, HeightValue));
+        };
+        x.Changed += moved;
+        y.Changed += moved;
+        w.Changed += resized;
+        h.Changed += resized;
         cleanups.Add(() =>
         {
-            ((INotifyBox)x).Changed -= moved;
-            ((INotifyBox)y).Changed -= moved;
+            x.Changed -= moved;
+            y.Changed -= moved;
+            w.Changed -= resized;
+            h.Changed -= resized;
         });
     }
 
@@ -519,28 +533,7 @@ public abstract partial class ViewNode : Node
     /// Get the area of this view in local coordinates.
     /// </summary>
     internal Area MeasureArea()
-    {
-        if (!Mounted || !Painted)
-            EnsureReady(ParentNode, GetType().FullName);
-
-        if (!HasArea)
-            return PaintOps.GetBounds();
-
-        var previous = Owner;
-        Owner = this;
-        try { return CallArea(); }
-        finally { Owner = previous; }
-    }
-
-    internal void NotifyResize(Area before)
-    {
-        if (Events?.Resize is not Action<float, float> handler)
-            return;
-
-        var after = MeasureArea();
-        if (after.Width != before.Width || after.Height != before.Height)
-            handler(after.Width, after.Height);
-    }
+        => new(0, 0, WidthValue, HeightValue);
 
     /// <summary>
     /// Release the links of this instance keeping the component alive.

@@ -10,6 +10,16 @@ using Radiance.Bufferings;
 namespace Pamella;
 
 /// <summary>
+/// Represents where a text goes inside a view.
+/// </summary>
+public enum Align
+{
+    Start,
+    Center,
+    End
+}
+
+/// <summary>
 /// Represents a glyph placed on a text, relative to the origin of the text.
 /// </summary>
 readonly record struct PlacedGlyph(Polygon Polygon, float X, float Y, Area Bounds);
@@ -22,13 +32,25 @@ public sealed class TextRun
     const int limit = 4096;
     static readonly Dictionary<(char, float, IFont), (Polygon Polygon, Area Bounds)?> shapes = [];
 
-    TextRun(PlacedGlyph[] glyphs, Area bounds)
+    TextRun(PlacedGlyph[] glyphs, Area bounds, Align horizontal, Align vertical)
     {
         Glyphs = glyphs;
         Bounds = bounds;
+        Horizontal = horizontal;
+        Vertical = vertical;
     }
 
     internal PlacedGlyph[] Glyphs { get; }
+
+    /// <summary>
+    /// Get where the text goes inside the width of the view.
+    /// </summary>
+    public Align Horizontal { get; }
+
+    /// <summary>
+    /// Get where the text goes inside the height of the view. Start is the top.
+    /// </summary>
+    public Align Vertical { get; }
 
     /// <summary>
     /// Get the region of the lines, from the ascender of the first to the descender of the last.
@@ -38,7 +60,7 @@ public sealed class TextRun
     /// <summary>
     /// Place the glyphs of a text as the font does on a single polygon.
     /// </summary>
-    internal static TextRun Create(string text, float size, IFont font, float maxWidth)
+    internal static TextRun Create(string text, float size, IFont font, float maxWidth, Align horizontal, Align vertical)
     {
         var placed = new List<PlacedGlyph>();
         var lineHeight = font.LineHeight * size;
@@ -64,7 +86,27 @@ public sealed class TextRun
         var ascender = font.Ascender * size;
         var descender = font.Descender * size;
         var bottom = -(lines.Count - 1) * lineHeight + descender;
-        return new TextRun([ ..placed ], new Area(0, bottom, width, ascender - bottom));
+        return new TextRun([ ..placed ], new Area(0, bottom, width, ascender - bottom), horizontal, vertical);
+    }
+
+    /// <summary>
+    /// Get the position of the origin of the text relative to the center of a view.
+    /// </summary>
+    internal (float X, float Y) Origin(float width, float height)
+    {
+        var x = Horizontal switch
+        {
+            Align.Start => -width / 2 - Bounds.X,
+            Align.End => width / 2 - Bounds.X - Bounds.Width,
+            _ => -Bounds.X - Bounds.Width / 2
+        };
+        var y = Vertical switch
+        {
+            Align.Start => height / 2 - Bounds.Y - Bounds.Height,
+            Align.End => -height / 2 - Bounds.Y,
+            _ => -Bounds.Y - Bounds.Height / 2
+        };
+        return (x, y);
     }
 
     static List<string> BreakLines(string text, float size, IFont font, float maxWidth)

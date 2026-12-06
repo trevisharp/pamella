@@ -24,6 +24,7 @@ public sealed class Graphics
 
     static ShaderDefinition Solid => solid ??= ShaderDefinition.For((Action<vec4>)((vec4 c) =>
     {
+        Utils.place();
         color = c;
         fill();
     }));
@@ -31,7 +32,8 @@ public sealed class Graphics
     static ShaderDefinition Box => box ??= ShaderDefinition.For((Action<vec4, val, val>)((vec4 c, val w, val h) =>
     {
         var p = pos;
-        pos = vec(p.x * w, p.y * h, p.z);
+        pos = vec((p.x + 1) * w / 2, (p.y + 1) * h / 2, p.z);
+        Utils.place();
         color = c;
         fill();
     }));
@@ -40,6 +42,7 @@ public sealed class Graphics
     {
         var p = pos;
         pos = vec(p.x * rx, p.y * ry, p.z);
+        Utils.place();
         color = c;
         fill();
     }));
@@ -51,6 +54,7 @@ public sealed class Graphics
         var nx = 0 - dy / size;
         var ny = dx / size;
         pos = vec(p.x * dx + p.y * width * nx, p.x * dy + p.y * width * ny, p.z);
+        Utils.place();
         color = c;
         fill();
     }));
@@ -58,9 +62,10 @@ public sealed class Graphics
     static ShaderDefinition Picture => image ??= ShaderDefinition.For((Action<img, val, val>)((img source, val w, val h) =>
     {
         var p = pos;
-        var u = p.x;
-        var v = p.y;
+        var u = (p.x + 1) / 2;
+        var v = (p.y + 1) / 2;
         pos = vec(u * w, v * h, p.z);
+        Utils.place();
         color = texture(source, u, 1 - v);
         fill();
     }));
@@ -76,30 +81,24 @@ public sealed class Graphics
     public void FillRectangle(Vec4 color, float x, float y, float width, float height)
         => List.AddDraw(Box, Geometry.UnitRect,
             [ color.X, color.Y, color.Z, color.W, width, height ],
-            noTextures, x, y, new Area(0, 0, width, height));
+            noTextures, x, y);
 
     /// <summary>
     /// Fill the ellipse inside a rectangle.
     /// </summary>
     public void FillEllipse(Vec4 color, float x, float y, float width, float height)
-        => List.AddDraw(Ellipse, Geometry.UnitCircle,
+        => List.AddDraw(Ellipse, Polygons.Circle,
             [ color.X, color.Y, color.Z, color.W, width / 2, height / 2 ],
-            noTextures, x + width / 2, y + height / 2,
-            new Area(-width / 2, -height / 2, width, height));
+            noTextures, x + width / 2, y + height / 2);
 
     /// <summary>
     /// Draw a line between two points.
     /// </summary>
     public void DrawLine(Vec4 color, float width, float x1, float y1, float x2, float y2)
     {
-        var dx = x2 - x1;
-        var dy = y2 - y1;
-        var left = MathF.Min(0, dx) - width;
-        var bottom = MathF.Min(0, dy) - width;
         List.AddDraw(Line, Geometry.UnitLine,
-            [ color.X, color.Y, color.Z, color.W, dx, dy, width ],
-            noTextures, x1, y1,
-            new Area(left, bottom, MathF.Abs(dx) + 2 * width, MathF.Abs(dy) + 2 * width));
+            [ color.X, color.Y, color.Z, color.W, x2 - x1, y2 - y1, width ],
+            noTextures, x1, y1);
     }
 
     /// <summary>
@@ -126,6 +125,6 @@ public sealed class Graphics
         ArgumentNullException.ThrowIfNull(texture, nameof(texture));
         List.AddDraw(Picture, Geometry.UnitRect,
             [ width, height ],
-            [ texture ], x, y, new Area(0, 0, width, height));
+            [ texture ], x, y);
     }
 }

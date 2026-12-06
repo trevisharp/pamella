@@ -31,10 +31,24 @@ struct PaintOp
     public float[] Floats;
     public object[] Textures;
     public Area Area;
-    public float OriginX;
-    public float OriginY;
+    public float ShiftX;
+    public float ShiftY;
+    public bool Corner;
+    public TextRun Text;
     public ViewNode Child;
     public BufferedDraw Buffer;
+
+    /// <summary>
+    /// Get the shift that place() applies to a text or a canvas draw, relative to the center of the view.
+    /// </summary>
+    public readonly (float X, float Y) Shift(float width, float height)
+    {
+        if (Corner)
+            return (ShiftX - width / 2, ShiftY - height / 2);
+
+        var (x, y) = Text.Origin(width, height);
+        return (x + ShiftX, y + ShiftY);
+    }
 }
 
 /// <summary>
@@ -49,11 +63,10 @@ sealed class PaintList
     public void Clear() => Ops.Clear();
 
     /// <summary>
-    /// Record a shader call at the origin of the view.
+    /// Record a shader call on the view.
     /// </summary>
     public void AddDraw(ShaderDefinition shader, Polygon polygon, float[] floats, object[] textures)
     {
-        var area = Geometry.Bounds(polygon);
         (shader, polygon, floats) = shader.Over(polygon, floats);
         Ops.Add(new PaintOp
         {
@@ -61,34 +74,52 @@ sealed class PaintList
             Shader = shader,
             Polygon = polygon,
             Floats = floats,
-            Textures = textures,
-            Area = area
+            Textures = textures
         });
     }
 
     /// <summary>
-    /// Record a shader call moved inside the view, with known bounds.
+    /// Record a shader call moved from the corner of the view, used by a canvas.
     /// </summary>
-    public void AddDraw(ShaderDefinition shader, Polygon polygon, float[] floats, object[] textures, float x, float y, Area bounds)
+    public void AddDraw(ShaderDefinition shader, Polygon polygon, float[] floats, object[] textures, float x, float y)
         => Ops.Add(new PaintOp
         {
             Kind = PaintOpKind.Draw,
-            Shader = shader,
+            Shader = shader.Shifted,
             Polygon = polygon,
             Floats = floats,
             Textures = textures,
-            Area = bounds.Move(x, y),
-            OriginX = x,
-            OriginY = y
+            ShiftX = x,
+            ShiftY = y,
+            Corner = true
         });
 
     /// <summary>
-    /// Record a shader call for each glyph of a text moved inside the view.
+    /// Record a shader call for each glyph of a text aligned on the view.
+    /// </summary>
+    public void AddText(ShaderDefinition shader, TextRun text, float[] floats, object[] textures)
+    {
+        foreach (var glyph in text.Glyphs)
+            Ops.Add(new PaintOp
+            {
+                Kind = PaintOpKind.Draw,
+                Shader = shader.Shifted,
+                Polygon = glyph.Polygon,
+                Floats = floats,
+                Textures = textures,
+                ShiftX = glyph.X,
+                ShiftY = glyph.Y,
+                Text = text
+            });
+    }
+
+    /// <summary>
+    /// Record a shader call for each glyph of a text moved from the corner of the view, used by a canvas.
     /// </summary>
     public void AddText(ShaderDefinition shader, TextRun text, float[] floats, object[] textures, float x, float y)
     {
         foreach (var glyph in text.Glyphs)
-            AddDraw(shader, glyph.Polygon, floats, textures, x + glyph.X, y + glyph.Y, glyph.Bounds);
+            AddDraw(shader, glyph.Polygon, floats, textures, x + glyph.X, y + glyph.Y);
     }
 
     /// <summary>
@@ -105,56 +136,6 @@ sealed class PaintList
 
     public void AddChild(ViewNode child)
         => Ops.Add(new PaintOp { Kind = PaintOpKind.Child, Child = child });
-
-    /// <summary>
-    /// Get the region covered by the recorded steps.
-    /// </summary>
-    public Area GetBounds()
-    {
-        Area result = default;
-        float offsetX = 0, offsetY = 0;
-        foreach (var op in Ops)
-        {
-            switch (op.Kind)
-            {
-                case PaintOpKind.Draw:
-                    result = result.Union(op.Area);
-                    break;
-
-                case PaintOpKind.Buffered:
-                    result = result.Union(op.Buffer.Area);
-                    break;
-
-                case PaintOpKind.Offset:
-                    offsetX = op.Area.X;
-                    offsetY = op.Area.Y;
-                    break;
-
-                case PaintOpKind.Child:
-                    var child = op.Child.MeasureArea();
-                    result = result.Union(child.Move(
-                        offsetX + op.Child.LocalXValue,
-                        offsetY + op.Child.LocalYValue));
-                    break;
-            }
-        }
-
-        return result;
-    }
-
-    /// <summary>
-    /// Get the region covered only by the draws of the view itself.
-    /// </summary>
-    public Area GetOwnBounds()
-    {
-        Area result = default;
-        foreach (var op in Ops)
-            if (op.Kind == PaintOpKind.Draw)
-                result = result.Union(op.Area);
-            else if (op.Kind == PaintOpKind.Buffered && op.Buffer.Shown)
-                result = result.Union(op.Buffer.Area);
-        return result;
-    }
 }
 
 /// <summary>
@@ -165,37 +146,24 @@ static class Geometry
     const int limit = 4096;
 
     static readonly ConditionalWeakTable<Polygon, object> bounds = [];
-    static readonly Dictionary<(float, float), Polygon> rects = [];
-    static readonly Dictionary<(string, float, IFont, float), TextRun> texts = [];
+    static readonly Dictionary<(string, float, IFont, float, Align, Align), TextRun> texts = [];
 
-    public static readonly Polygon UnitRect = Polygons.Rect(0.5f, 0.5f, 0, 1, 1);
+    public static readonly Polygon UnitRect = Polygons.Rect(0, 0, 0, 2, 2);
     public static readonly Polygon UnitLine = Polygons.Rect(0.5f, 0, 0, 1, 1);
-    public static readonly Polygon UnitCircle = Polygons.Circle;
-
-    /// <summary>
-    /// Get a rectangle with a corner on (0, 0).
-    /// </summary>
-    public static Polygon Rect(float width, float height)
-    {
-        if (rects.Count > limit)
-            rects.Clear();
-
-        if (!rects.TryGetValue((width, height), out var polygon))
-            rects[(width, height)] = polygon = Polygons.Rect(width / 2, height / 2, 0, width, height);
-        return polygon;
-    }
 
     /// <summary>
     /// Get the glyphs of a text.
     /// </summary>
-    public static TextRun Text(string text, float size, IFont font, float maxWidth = float.PositiveInfinity)
+    public static TextRun Text(string text, float size, IFont font, float maxWidth = float.PositiveInfinity,
+        Align horizontal = Align.Center, Align vertical = Align.Center)
     {
         if (texts.Count > limit)
             texts.Clear();
 
         font ??= Font.Default;
-        if (!texts.TryGetValue((text, size, font, maxWidth), out var run))
-            texts[(text, size, font, maxWidth)] = run = TextRun.Create(text, size, font, maxWidth);
+        var key = (text, size, font, maxWidth, horizontal, vertical);
+        if (!texts.TryGetValue(key, out var run))
+            texts[key] = run = TextRun.Create(text, size, font, maxWidth, horizontal, vertical);
         return run;
     }
 
@@ -203,7 +171,7 @@ static class Geometry
     /// Get the region covered by a polygon.
     /// </summary>
     public static Area Bounds(Polygon polygon)
-        => polygon is ParametricPolygon parametric ? parametric.Area : (Area)bounds.GetValue(polygon, static p =>
+        => (Area)bounds.GetValue(polygon, static p =>
         {
             var data = p.GetBufferData();
             float left = float.MaxValue, bottom = float.MaxValue;

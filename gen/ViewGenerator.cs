@@ -20,7 +20,6 @@ namespace Pamella.Generators;
 public class ViewGenerator : IIncrementalGenerator
 {
     const string viewInterface = "Pamella.View";
-    const string areaType = "Pamella.Area";
     const string ignoreAttribute = "Blindness.Factory.IgnoreAttribute";
     const string untrackedAttribute = "Pamella.UntrackedAttribute";
     const string defaultAttribute = "Pamella.DefaultAttribute";
@@ -437,15 +436,6 @@ public class ViewGenerator : IIncrementalGenerator
             code.AppendLine("    }");
         }
 
-        var area = types
-            .SelectMany(t => t.GetMembers("Area").OfType<IPropertySymbol>().Select(p => (Type: t, Property: p)))
-            .Where(p => !p.Property.IsAbstract && !p.Property.IsStatic && p.Property.Type.ToDisplayString() == areaType)
-            .LastOrDefault();
-        if (area.Type is not null)
-        {
-            code.AppendLine("    protected override bool HasArea => true;");
-            code.AppendLine($"    protected override global::Pamella.Area CallArea() => (({area.Type.ToDisplayString(typeFormat)})this).Area;");
-        }
     }
 
     static void AppendInvalidation(StringBuilder code, List<Property> properties)

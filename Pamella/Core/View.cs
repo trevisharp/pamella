@@ -32,6 +32,16 @@ public interface View : INode
     float LocalY { get; set; }
 
     /// <summary>
+    /// Get or set the width of the view. It receives the mouse and is vw inside the shaders.
+    /// </summary>
+    float Width { get; set; }
+
+    /// <summary>
+    /// Get or set the height of the view. It receives the mouse and is vh inside the shaders.
+    /// </summary>
+    float Height { get; set; }
+
+    /// <summary>
     /// Get or set the identity of this view among the children of its parent, kept by hot reload.
     /// </summary>
     object Key { get; set; }

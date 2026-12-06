@@ -42,10 +42,8 @@ static class InputRouter
         };
         Window.OnResize += (width, height) =>
         {
+            Scene.FitRoot();
             Scene.MarkComposition();
-            if (Scene.Root?.Events is ViewEvents events)
-                Run(Scene.Root, () => events.Resize?.Invoke(width, height));
-            Scene.Root?.Invalidate();
         };
     }
 
@@ -86,8 +84,9 @@ static class InputRouter
         return null;
     }
 
-    static void OnMouseMove((float x, float y) position)
+    static void OnMouseMove((float x, float y) window)
     {
+        (float x, float y) position = ((window.x - App.Pan.X) / App.Zoom, (window.y - App.Pan.Y) / App.Zoom);
         (mouseX, mouseY) = position;
         var target = Target();
         UpdateHover(target);

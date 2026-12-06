@@ -138,8 +138,6 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
     public object Shape { get; private set; }
     public float[] Floats { get; private set; }
     public object[] Textures { get; private set; }
-    public Area Area { get; private set; }
-    public Area ComposedArea { get; set; }
     public bool Shown { get; private set; } = true;
     public int ComposedAt { get; set; } = -1;
     public List<BufferRow> Rows { get; } = [];
@@ -174,9 +172,6 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
             if (shown != Shown)
                 row.Store.Show(row, Shown && !view.Concealed);
         }
-
-        if (shown != Shown)
-            Scene.Move(view);
     }
 
     /// <summary>
@@ -200,33 +195,18 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
                 : "A buffered draw needs a shader created by shader(...).");
         var (definition, shape, floats, textures) = application.Resolve(
             arguments.Select(argument => argument.Value).ToArray());
-        var area = Bounds(shape);
         if (shape is Polygon polygon)
             (definition, shape, floats) = definition.Over(polygon, floats);
+        else definition = definition.Shifted;
 
         var reshaped = definition != Definition
             || !ReferenceEquals(shape, Shape)
-            || !textures.SequenceEqual(Textures ?? [])
-            || Definition is not null && ComposedArea.Union(area) != ComposedArea;
+            || !textures.SequenceEqual(Textures ?? []);
         Definition = definition;
         Floats = floats;
         Textures = textures;
         Shape = shape;
-        Area = area;
-        if (!reshaped)
-            Scene.Move(view);
         return reshaped;
-    }
-
-    static Area Bounds(object shape)
-    {
-        if (shape is Polygon polygon)
-            return Geometry.Bounds(polygon);
-
-        Area result = default;
-        foreach (var glyph in ((TextRun)shape).Glyphs)
-            result = result.Union(glyph.Bounds.Move(glyph.X, glyph.Y));
-        return result;
     }
 
     public void Dispose()

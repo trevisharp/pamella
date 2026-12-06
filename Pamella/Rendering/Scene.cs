@@ -21,6 +21,14 @@ readonly record struct Scissor(int X, int Y, int Width, int Height)
 {
     public Area Area => new(X, Y, Width, Height);
 
+    /// <summary>
+    /// Get this rectangle on the window after the transformation of the screen.
+    /// </summary>
+    public Scissor OnScreen()
+        => App.Zoom == 1 && App.Pan.X == 0 && App.Pan.Y == 0
+            ? this
+            : From(new Area(X * App.Zoom + App.Pan.X, Y * App.Zoom + App.Pan.Y, Width * App.Zoom, Height * App.Zoom));
+
     public static Scissor From(Area area)
     {
         var left = (int)MathF.Floor(area.X);
@@ -68,16 +76,18 @@ sealed class Batch(CanonicalShader shader, Polygon polygon, Scissor? scissor, ob
         return true;
     }
 
-    public void Add(float[] floats, float x, float y, float order, Area area, ViewNode view, BufferedDraw draw, bool hidden)
+    public void Add(float[] floats, Area area, float order, ViewNode view, BufferedDraw draw, bool hidden)
     {
         if ((Count + 1) * stride > data.Length)
             Array.Resize(ref data, data.Length * 2);
 
         var start = Count * stride;
         Array.Copy(floats, 0, data, start, floats.Length);
-        data[start + floats.Length] = x;
-        data[start + floats.Length + 1] = y;
-        data[start + floats.Length + 2] = order;
+        data[start + floats.Length] = area.X + area.Width / 2;
+        data[start + floats.Length + 1] = area.Y + area.Height / 2;
+        data[start + floats.Length + 2] = area.Width;
+        data[start + floats.Length + 3] = area.Height;
+        data[start + floats.Length + 4] = order;
         Bounds = Count == 0 ? area : Bounds.Union(area);
         areas.Add(area);
         owners.Add((view, draw, hidden));
@@ -147,6 +157,18 @@ sealed class BatchStore(CanonicalShader shader, Polygon polygon, object[] textur
         => columns[column][row] = value;
 
     /// <summary>
+    /// Write the center and the size of the view of a row without a new composition.
+    /// </summary>
+    public void WriteView(int row, float x, float y, float width, float height)
+    {
+        var start = columns.Length - ShaderDefinition.ViewFloats;
+        columns[start][row] = x;
+        columns[start + 1][row] = y;
+        columns[start + 2][row] = width;
+        columns[start + 3][row] = height;
+    }
+
+    /// <summary>
     /// Show or hide a row keeping its depth.
     /// </summary>
     public void Show(BufferRow row, bool visible)
@@ -173,7 +195,7 @@ sealed class BatchStore(CanonicalShader shader, Polygon polygon, object[] textur
         capacity = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(count, 1));
         used = 0;
 
-        var floatCount = textureSlots.Count(isTexture => !isTexture) + 3;
+        var floatCount = textureSlots.Count(isTexture => !isTexture) + ShaderDefinition.ViewFloats;
         columns = new BufferData[floatCount];
         for (int i = 0; i < floatCount; i++)
         {
@@ -181,12 +203,12 @@ sealed class BatchStore(CanonicalShader shader, Polygon polygon, object[] textur
             columns[i] = Buffers.Create(capacity, _ => isDepth ? hiddenDepth : 0f);
         }
 
-        args = new object[textureSlots.Length + 4];
+        args = new object[textureSlots.Length + 1 + ShaderDefinition.ViewFloats];
         args[0] = polygon * capacity;
         int floatIndex = 0, textureIndex = 0;
         for (int i = 0; i < textureSlots.Length; i++)
             args[i + 1] = textureSlots[i] ? textures[textureIndex++] : columns[floatIndex++];
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < ShaderDefinition.ViewFloats; i++)
             args[textureSlots.Length + 1 + i] = columns[floatIndex++];
     }
 }
@@ -251,12 +273,14 @@ public static class Scene
 
         root = view;
         rootContext = new ContextNode(null, "root");
+        FitRoot();
         MarkComposition();
     }
 
     internal static void ReplaceRoot(ViewNode view)
     {
         root = view;
+        FitRoot();
         MarkComposition();
     }
 
@@ -267,7 +291,23 @@ public static class Scene
 
         root.Unload();
         (root, rootContext) = previousRoots.Pop();
+        FitRoot();
         MarkComposition();
+    }
+
+    /// <summary>
+    /// Give the root view the size of the window.
+    /// </summary>
+    internal static void FitRoot()
+    {
+        if (root is null || !Window.IsOpen)
+            return;
+
+        var view = (View)(object)root;
+        if (view.Width != Window.Width)
+            view.Width = Window.Width;
+        if (view.Height != Window.Height)
+            view.Height = Window.Height;
     }
 
     internal static void Close()
@@ -442,12 +482,7 @@ public static class Scene
                     continue;
 
                 PaintCount++;
-                Guard(view, () =>
-                {
-                    var before = view.Events?.Resize is null ? default : view.MeasureArea();
-                    view.Repaint();
-                    view.NotifyResize(before);
-                });
+                Guard(view, view.Repaint);
             }
         }
 
@@ -471,19 +506,22 @@ public static class Scene
     }
 
     /// <summary>
-    /// Update the region of a view whose buffered area changed without a new composition.
+    /// Update the rows and the region of a view after its size changed, composing again only when a
+    /// text or a canvas draw depends on the size.
     /// </summary>
-    internal static void Move(ViewNode view)
+    internal static void Resize(ViewNode view)
     {
-        if (!Composed(view.ComposedAt) || view.HasArea || view.Region >= regions.Count)
+        if (!Composed(view.ComposedAt) || view.ComposedShifts || view.Region >= regions.Count || regions[view.Region].View != view)
+        {
+            MarkComposition();
             return;
+        }
 
-        var region = regions[view.Region];
-        if (region.View != view)
-            return;
-
-        var own = view.PaintOps.GetOwnBounds();
-        regions[view.Region] = region with { Area = own.Move(view.ComposedX, view.ComposedY) };
+        var area = new Area(view.ComposedX, view.ComposedY, view.WidthValue, view.HeightValue);
+        regions[view.Region] = regions[view.Region] with { Area = area };
+        foreach (var row in view.Rows)
+            row.Store.WriteView(row.Row, area.X + area.Width / 2, area.Y + area.Height / 2, area.Width, area.Height);
+        RequestFrame();
     }
 
     /// <summary>
@@ -542,23 +580,26 @@ public static class Scene
         view.Concealed = hidden;
         view.Rows.Clear();
         float offsetX = 0, offsetY = 0;
-        var own = view.HasArea ? view.MeasureArea() : view.PaintOps.GetOwnBounds();
+        var own = new Area(x, y, view.WidthValue, view.HeightValue);
         view.Region = regions.Count;
         view.ComposedX = x;
         view.ComposedY = y;
-        regions.Add(new HitRegion(view, own.Move(x, y), scissor));
+        view.ComposedShifts = false;
+        regions.Add(new HitRegion(view, own, scissor));
 
         foreach (var op in view.PaintOps.Ops)
         {
             switch (op.Kind)
             {
                 case PaintOpKind.Draw:
-                    AddInstance(op.Shader, op.Polygon, op.Floats, op.Textures, op.Area,
-                        x + op.OriginX, y + op.OriginY, x, y, scissor, view, null, hidden);
+                    var shifts = op.Corner || op.Text is not null;
+                    view.ComposedShifts |= shifts;
+                    var floats = shifts ? Shifted(op.Floats, op.Shift(own.Width, own.Height)) : op.Floats;
+                    AddInstance(op.Shader, op.Polygon, floats, op.Textures, own, scissor, view, null, hidden);
                     break;
 
                 case PaintOpKind.Buffered:
-                    AddBuffered(op.Buffer, x, y, scissor, view, hidden);
+                    AddBuffered(op.Buffer, own, scissor, view, hidden);
                     break;
 
                 case PaintOpKind.Clip:
@@ -592,48 +633,48 @@ public static class Scene
         }
     }
 
-    static void AddBuffered(BufferedDraw draw, float x, float y, Scissor? scissor, ViewNode view, bool hidden)
+    static void AddBuffered(BufferedDraw draw, Area own, Scissor? scissor, ViewNode view, bool hidden)
     {
         draw.ComposedAt = CompositionId;
-        draw.ComposedArea = draw.Area;
         draw.Rows.Clear();
         hidden |= !draw.Shown;
 
         if (draw.Shape is Polygon polygon)
         {
-            AddInstance(draw.Definition, polygon, draw.Floats, draw.Textures, draw.Area,
-                x, y, x, y, scissor, view, draw, hidden);
+            AddInstance(draw.Definition, polygon, draw.Floats, draw.Textures, own, scissor, view, draw, hidden);
             return;
         }
 
-        foreach (var glyph in ((TextRun)draw.Shape).Glyphs)
-            AddInstance(draw.Definition, glyph.Polygon, draw.Floats, draw.Textures, glyph.Bounds.Move(glyph.X, glyph.Y),
-                x + glyph.X, y + glyph.Y, x, y, scissor, view, draw, hidden);
+        var text = (TextRun)draw.Shape;
+        view.ComposedShifts = true;
+        var (originX, originY) = text.Origin(own.Width, own.Height);
+        foreach (var glyph in text.Glyphs)
+            AddInstance(draw.Definition, glyph.Polygon, Shifted(draw.Floats, (originX + glyph.X, originY + glyph.Y)),
+                draw.Textures, own, scissor, view, draw, hidden);
     }
 
-    static void AddInstance(ShaderDefinition definition, Polygon polygon, float[] floats, object[] textures, Area bounds,
-        float originX, float originY, float x, float y, Scissor? scissor, ViewNode view, BufferedDraw draw, bool hidden)
+    static float[] Shifted(float[] floats, (float X, float Y) shift)
+        => [ ..floats, shift.X, shift.Y ];
+
+    static void AddInstance(ShaderDefinition definition, Polygon polygon, float[] floats, object[] textures, Area own,
+        Scissor? scissor, ViewNode view, BufferedDraw draw, bool hidden)
     {
-        var area = bounds.Move(x, y);
-        if (scissor is Scissor limit)
-        {
-            area = area.Intersect(limit.Area);
-            if (area.IsEmpty)
-                return;
-        }
+        var area = own;
+        if (scissor is Scissor limit && !area.IsEmpty && area.Intersect(limit.Area).IsEmpty)
+            return;
 
         var shader = definition.Resolve(polygon, textures);
         var batch = FindBatch(shader, polygon, scissor, textures, area);
         if (batch is null)
         {
-            batch = new Batch(shader, polygon, scissor, textures, floats.Length + 3)
+            batch = new Batch(shader, polygon, scissor, textures, floats.Length + ShaderDefinition.ViewFloats)
             {
                 Definition = definition
             };
             batches.Add(batch);
         }
 
-        batch.Add(floats, originX, originY, ++order, area, view, draw, hidden);
+        batch.Add(floats, own, ++order, view, draw, hidden);
     }
 
     /// <summary>
@@ -707,7 +748,7 @@ public static class Scene
     {
         foreach (var (store, scissor) in draws)
         {
-            if (scissor is Scissor area)
+            if (scissor?.OnScreen() is Scissor area)
             {
                 Window.ScissorTest = true;
                 Window.ScissorPoint = (area.X, area.Y);

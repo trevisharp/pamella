@@ -193,10 +193,11 @@ abstract class DrawingResource : DynamicObject
 public static class Shaders
 {
     /// <summary>
-    /// Get a shader that fills a polygon with a color.
+    /// Get a shader that places a polygon on the view and fills it with a color.
     /// </summary>
     public static Shader<Polygon, Vec4> Fill => field ??= shader((vec4 fillColor) =>
     {
+        place();
         color = fillColor;
         fill();
     });

@@ -50,6 +50,7 @@ sealed class ShaderDefinition
     readonly Delegate original;
     readonly Delegate wrapped;
     readonly Dictionary<ShapeDefinition, ShaderDefinition> shaped = [];
+    ShaderDefinition shifted;
     Render direct;
     CanonicalShader canonical;
 
@@ -57,8 +58,19 @@ sealed class ShaderDefinition
     /// For each public component, gets if it receives a texture.
     /// </summary>
     public bool[] TextureSlots { get; }
+
+    /// <summary>
+    /// The floats of the view after the arguments: center, size and depth.
+    /// </summary>
+    public const int ViewFloats = 5;
+
     public int FloatCount { get; }
     public Render Direct => direct ??= new Render(original);
+
+    /// <summary>
+    /// Get the definition that receives the shift of a text or a canvas draw after the arguments.
+    /// </summary>
+    public ShaderDefinition Shifted => shifted ??= new ShaderDefinition(ShaderComposer.Shift(original));
 
     ShaderDefinition(Delegate function)
     {
@@ -104,7 +116,7 @@ sealed class ShaderDefinition
     public ShaderDefinition With(ShapeDefinition shape)
     {
         if (!shaped.TryGetValue(shape, out var definition))
-            shaped[shape] = definition = new ShaderDefinition(ShapeComposer.Compose(original, shape));
+            shaped[shape] = definition = new ShaderDefinition(ShaderComposer.Compose(original, shape));
         return definition;
     }
 
@@ -135,12 +147,12 @@ sealed class ShaderDefinition
         if (canonical is not null)
             return canonical;
 
-        var args = new object[TextureSlots.Length + 4];
+        var args = new object[TextureSlots.Length + 1 + ViewFloats];
         args[0] = polygon;
         int textureIndex = 0;
         for (int i = 0; i < TextureSlots.Length; i++)
             args[i + 1] = TextureSlots[i] ? textures[textureIndex++] : Buffers.Create(0f);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < ViewFloats; i++)
             args[TextureSlots.Length + 1 + i] = Buffers.Create(0f);
 
         ShaderScope.Dry = true;
@@ -238,7 +250,7 @@ sealed class ShaderApplication : DrawingResource
 
         var (floats, textures) = Values(filled);
         if (filled[0] is TextRun text)
-            PaintList.Current.AddText(definition, text, floats, textures, 0, 0);
+            PaintList.Current.AddText(definition, text, floats, textures);
         else PaintList.Current.AddDraw(definition, (Polygon)filled[0], floats, textures);
         return null;
     }

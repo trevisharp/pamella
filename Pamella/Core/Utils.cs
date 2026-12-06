@@ -9,7 +9,9 @@ using System.Runtime.CompilerServices;
 using Radiance;
 using Radiance.Fonts;
 using Radiance.Shaders;
+using Radiance.Contexts;
 using Radiance.Bufferings;
+using static Radiance.Utils;
 
 namespace Pamella;
 
@@ -393,51 +395,117 @@ public static class Utils
         => min + Random.Shared.NextSingle() * (max - min);
 
     /// <summary>
-    /// Create a shape that moves the points of a shared geometry on the GPU. The bounds are computed on the CPU.
+    /// Create a shape that moves the points of a shared geometry on the GPU, before place().
     /// </summary>
-    public static Shape<float> shape(Action<val> transform, Polygon geometry, Func<float, Area> bounds)
+    public static Shape<float> shape(Action<val> transform, Polygon geometry)
     {
         ArgumentNullException.ThrowIfNull(transform, nameof(transform));
         ArgumentNullException.ThrowIfNull(geometry, nameof(geometry));
-        ArgumentNullException.ThrowIfNull(bounds, nameof(bounds));
-        var definition = new ShapeDefinition(transform, geometry, values => bounds(values[0]), 1);
+        var definition = new ShapeDefinition(transform, geometry, 1);
         return (a1) => new ParametricPolygon(definition, [ a1 ]);
     }
 
     /// <summary>
-    /// Create a shape that moves the points of a shared geometry on the GPU. The bounds are computed on the CPU.
+    /// Create a shape that moves the points of a shared geometry on the GPU, before place().
     /// </summary>
-    public static Shape<float, float> shape(Action<val, val> transform, Polygon geometry, Func<float, float, Area> bounds)
+    public static Shape<float, float> shape(Action<val, val> transform, Polygon geometry)
     {
         ArgumentNullException.ThrowIfNull(transform, nameof(transform));
         ArgumentNullException.ThrowIfNull(geometry, nameof(geometry));
-        ArgumentNullException.ThrowIfNull(bounds, nameof(bounds));
-        var definition = new ShapeDefinition(transform, geometry, values => bounds(values[0], values[1]), 2);
+        var definition = new ShapeDefinition(transform, geometry, 2);
         return (a1, a2) => new ParametricPolygon(definition, [ a1, a2 ]);
     }
 
     /// <summary>
-    /// Create a shape that moves the points of a shared geometry on the GPU. The bounds are computed on the CPU.
+    /// Create a shape that moves the points of a shared geometry on the GPU, before place().
     /// </summary>
-    public static Shape<float, float, float> shape(Action<val, val, val> transform, Polygon geometry, Func<float, float, float, Area> bounds)
+    public static Shape<float, float, float> shape(Action<val, val, val> transform, Polygon geometry)
     {
         ArgumentNullException.ThrowIfNull(transform, nameof(transform));
         ArgumentNullException.ThrowIfNull(geometry, nameof(geometry));
-        ArgumentNullException.ThrowIfNull(bounds, nameof(bounds));
-        var definition = new ShapeDefinition(transform, geometry, values => bounds(values[0], values[1], values[2]), 3);
+        var definition = new ShapeDefinition(transform, geometry, 3);
         return (a1, a2, a3) => new ParametricPolygon(definition, [ a1, a2, a3 ]);
     }
 
     /// <summary>
-    /// Create a shape that moves the points of a shared geometry on the GPU. The bounds are computed on the CPU.
+    /// Create a shape that moves the points of a shared geometry on the GPU, before place().
     /// </summary>
-    public static Shape<float, float, float, float> shape(Action<val, val, val, val> transform, Polygon geometry, Func<float, float, float, float, Area> bounds)
+    public static Shape<float, float, float, float> shape(Action<val, val, val, val> transform, Polygon geometry)
     {
         ArgumentNullException.ThrowIfNull(transform, nameof(transform));
         ArgumentNullException.ThrowIfNull(geometry, nameof(geometry));
-        ArgumentNullException.ThrowIfNull(bounds, nameof(bounds));
-        var definition = new ShapeDefinition(transform, geometry, values => bounds(values[0], values[1], values[2], values[3]), 4);
+        var definition = new ShapeDefinition(transform, geometry, 4);
         return (a1, a2, a3, a4) => new ParametricPolygon(definition, [ a1, a2, a3, a4 ]);
+    }
+
+    /// <summary>
+    /// Get the width of the view. Shader Only.
+    /// </summary>
+    public static val vw => Scope().Size.x;
+
+    /// <summary>
+    /// Get the height of the view. Shader Only.
+    /// </summary>
+    public static val vh => Scope().Size.y;
+
+    /// <summary>
+    /// Get the horizontal position of the pixel relative to the center of the view. Shader Only.
+    /// </summary>
+    public static val vx => (x - ScreenDependence.PanX) / ScreenDependence.Zoom - Scope().Center.x;
+
+    /// <summary>
+    /// Get the vertical position of the pixel relative to the center of the view. Shader Only.
+    /// </summary>
+    public static val vy => (y - ScreenDependence.PanY) / ScreenDependence.Zoom - Scope().Center.y;
+
+    /// <summary>
+    /// Fit the points on the view: move to its center, scale from (-1, 1) to its size and apply the
+    /// transformation of the screen. A text or a canvas draw is only moved. Shader Only.
+    /// </summary>
+    public static void place()
+    {
+        var scope = Scope();
+        var p = pos;
+        var local = scope.Shift is null
+            ? vec(p.x * scope.Size.x / 2, p.y * scope.Size.y / 2)
+            : vec(p.x + scope.Shift.x, p.y + scope.Shift.y);
+        var world = local + scope.Center;
+        pos = vec(
+            world.x * ScreenDependence.Zoom + ScreenDependence.PanX,
+            world.y * ScreenDependence.Zoom + ScreenDependence.PanY,
+            p.z);
+        ShaderScope.Placed = true;
+    }
+
+    /// <summary>
+    /// Scale the points from the center of the view, before or after place(). Shader Only.
+    /// </summary>
+    public static void scale(val width, val height)
+    {
+        var scope = Scope();
+        var p = pos;
+        if (!ShaderScope.Placed)
+        {
+            pos = vec(p.x * width, p.y * height, p.z);
+            return;
+        }
+
+        var cx = scope.Center.x * ScreenDependence.Zoom + ScreenDependence.PanX;
+        var cy = scope.Center.y * ScreenDependence.Zoom + ScreenDependence.PanY;
+        pos = vec(cx + (p.x - cx) * width, cy + (p.y - cy) * height, p.z);
+    }
+
+    /// <summary>
+    /// Scale the points from the center of the view, before or after place(). Shader Only.
+    /// </summary>
+    public static void scale(val factor)
+        => scale(factor, factor);
+
+    static (vec2 Center, vec2 Size, vec2 Shift) Scope()
+    {
+        if (RenderContext.GetContext() is null || ShaderScope.Size is null)
+            throw new InvalidOperationException("This function can only be used inside a shader of a view.");
+        return (ShaderScope.Center, ShaderScope.Size, ShaderScope.Shift);
     }
 
     /// <summary>
@@ -499,16 +567,11 @@ public static class Utils
     }
 
     /// <summary>
-    /// Get a rectangle with a corner on the origin of the view.
+    /// Get a text to send to a shader, breaking lines wider than the maximum width. place() aligns it on the view.
     /// </summary>
-    public static Polygon Rect(float width, float height)
-        => Geometry.Rect(width, height);
-
-    /// <summary>
-    /// Get a text to send to a shader, breaking lines wider than the maximum width.
-    /// </summary>
-    public static TextRun text(string value, float size = Polygon.DefaultTextSize, IFont font = null, float maxWidth = float.PositiveInfinity)
-        => Geometry.Text(value, size, font, maxWidth);
+    public static TextRun text(string value, float size = Polygon.DefaultTextSize, IFont font = null,
+        float maxWidth = float.PositiveInfinity, Align horizontal = Align.Center, Align vertical = Align.Center)
+        => Geometry.Text(value, size, font, maxWidth, horizontal, vertical);
 
     /// <summary>
     /// Restrict what is painted after this call by the current Paint.
