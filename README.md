@@ -274,19 +274,19 @@ Badge(face: bind(() => Glow));
 public interface Badge : View
 {
     Vec4 Tint { get; set; }
-    SubShader Transform { get; set; }
-    SubShader<vec4> Style { get; set; }
+    Shader<Polygon> Transform { get; set; }
+    Shader<Polygon, Vec4> Style { get; set; }
 
     void Design()
     {
-        Transform ??= () => { };
-        Style ??= tint => color = tint;
+        Transform ??= shader(() => { });
+        Style ??= shader((vec4 tint) => color = tint);
 
         var face = buffered((vec4 tint) =>
         {
-            Transform();
+            shader(Transform)();
             place();
-            Style(tint);
+            shader(Style)(tint);
             fill();
         });
         Show(() => face(Shapes.RoundRect(8), Tint));
@@ -295,13 +295,12 @@ public interface Badge : View
 ```
 
 ```cs
-static SubShader<vec4> Glass = tint => color = (tint.x, tint.y, tint.z, .5f);
-static SubShader Small = () => scale(.8f);
+static Shader<Polygon, Vec4> Glass = shader((vec4 tint) => color = (tint.x, tint.y, tint.z, .5f));
 
-Badge(style: bind(() => Glass), transform: Small);
+Badge(style: bind(() => Glass), transform: shader(() => scale(.8f)));
 ```
 
-A sub shader runs inside the body of the shader, so its arguments are shader types: `val`, `vec2` to `vec4`. It cannot capture variables, and the shader reads no property of the view other than its sub shaders: send the values as arguments. Each set of sub shaders the shader calls compiles once, views with the same set share a draw call, and a new sub shader composes again without a repaint.
+Inside a shader, `shader(Style)` runs the other shader as a part of it, with the polygon implied, as Radiance does with a render inside a render. The shader reads no property of the view other than its shaders: send the values as arguments. Each set of shaders it calls compiles once, views with the same set share a draw call, and a new shader from the parent composes again without a repaint.
 
 ### Repaint only what changes
 
@@ -480,12 +479,17 @@ The mouse goes to the view in front and bubbles to the parents until `StopPropag
 
 # Versions
 
+### Pamella 4.0.1
+
+ - ![](https://img.shields.io/badge/update-blue) A shader property is called inside another shader with `shader(Style)(...)`, with the polygon implied.
+ - ![](https://img.shields.io/badge/removed-red) `SubShader`: use `Shader<...>` properties.
+
 ### Pamella 4.0.0
 
  - ![](https://img.shields.io/badge/new-green) Every view has `Width` and `Height`, with `width:` and `height:` on every constructor function; the mouse uses the rectangle of the view.
  - ![](https://img.shields.io/badge/new-green) `place()`, `scale(...)`, `vw`, `vh`, `vx` and `vy` inside shaders: shapes go from (-1, -1) to (1, 1) and `place()` fits them on the view.
  - ![](https://img.shields.io/badge/new-green) `App.Zoom` and `App.Pan` transform the whole screen, and the mouse is converted back.
- - ![](https://img.shields.io/badge/new-green) `SubShader` properties: a view calls them inside its shaders and the parent replaces them, with `bind` or an argument.
+ - ![](https://img.shields.io/badge/new-green) Shader properties called inside a shader with `shader(Style)(...)`: the parent replaces them, with `bind` or an argument.
  - ![](https://img.shields.io/badge/new-green) `Shapes.Circle(points)` and `Shapes.Polygon(points)`, and `text(...)` aligns on the view with `horizontal:` and `vertical:`.
  - ![](https://img.shields.io/badge/update-blue) Resizing a view rewrites its floats, without repaint or composition.
  - ![](https://img.shields.io/badge/update-blue) `Shaders.Fill` and the canvas call `place()`.
