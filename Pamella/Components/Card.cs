@@ -7,22 +7,38 @@ using static Pamella.Utils;
 
 public interface Card : View
 {
-    Shader<Polygon> Shader { get; set; }
-    [Private] Polygon Shape { get; set; }
-    [Default(5)] float Radius { get; set; }
-    [Default(60)] new float Width { get; set; }
-    [Default(40)] new float Height { get; set; }
+    Shader Style { get; set; }
+    [Default(0.1f)] float Radius { get; set; }
 
     void Design()
     {
-        bind(() => Shape == Shapes.RoundRect(Radius));
-
-        var face = buffered(Shader, () =>
+        var style = shader(Style, () =>
         {
+            color = (0.42f, 0.42f, 0.42f, 1);
+        });
+
+        var face = buffered((val radius) =>
+        {
+            var px = min(2 * radius, 1f);
+            var py = min(2 * radius, 1f);
+            pos = (
+                (1 - px) * sign(pos.x) + px * pos.x,
+                (1 - py) * sign(pos.y) + py * pos.y,
+                pos.z
+            );
+
             place();
-            color = (.6, .6, .6, 1f);
+
+            style();
+            
             fill();
         });
-        Show(() => face(Shape));
+
+        Show(() => 
+            face(
+                Shapes.Circle(), 
+                Radius
+            )
+        );
     }
 }
