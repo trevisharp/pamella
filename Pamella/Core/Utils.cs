@@ -71,8 +71,49 @@ public static class Utils
     /// <summary>
     /// Get the dynamic form of a typed shader, to fill only some of its arguments.
     /// </summary>
-    public static dynamic shader(Delegate function)
-        => function.Target as DrawingResource ?? Create(function);
+    public static dynamic shader(Delegate function, [CallerArgumentExpression(nameof(function))] string expression = null)
+        => PropertyShader.From(expression, null)
+            ?? function?.Target as DrawingResource
+            ?? Create(function ?? throw new ArgumentNullException(nameof(function)));
+
+    /// <summary>
+    /// Get the shader of a property of the view, read on each call, or the default while the property is null.
+    /// </summary>
+    public static dynamic shader(Delegate property, Action fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Follow(property, Create(fallback), expression);
+
+    /// <summary>
+    /// Get the shader of a property of the view, read on each call, or the default while the property is null.
+    /// </summary>
+    public static dynamic shader<T1>(Delegate property, Action<T1> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where T1 : ShaderObject
+        => Follow(property, Create(fallback), expression);
+
+    /// <summary>
+    /// Get the shader of a property of the view, read on each call, or the default while the property is null.
+    /// </summary>
+    public static dynamic shader<T1, T2>(Delegate property, Action<T1, T2> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where T1 : ShaderObject where T2 : ShaderObject
+        => Follow(property, Create(fallback), expression);
+
+    /// <summary>
+    /// Get the shader of a property of the view, read on each call, or the default while the property is null.
+    /// </summary>
+    public static dynamic shader<T1, T2, T3>(Delegate property, Action<T1, T2, T3> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where T1 : ShaderObject where T2 : ShaderObject where T3 : ShaderObject
+        => Follow(property, Create(fallback), expression);
+
+    /// <summary>
+    /// Get the shader of a property of the view, read on each call, or the default while the property is null.
+    /// </summary>
+    public static dynamic shader<T1, T2, T3, T4>(Delegate property, Action<T1, T2, T3, T4> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where T1 : ShaderObject where T2 : ShaderObject where T3 : ShaderObject where T4 : ShaderObject
+        => Follow(property, Create(fallback), expression);
+
+    static dynamic Follow(Delegate property, ShaderApplication fallback, string expression)
+        => PropertyShader.From(expression, fallback)
+            ?? (object)(property?.Target as DrawingResource)
+            ?? fallback;
 
     static ShaderApplication Create(Delegate function)
     {

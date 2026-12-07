@@ -135,7 +135,7 @@ abstract class DrawingResource : DynamicObject
 {
     protected abstract string Family { get; }
 
-    protected abstract string Check(Type[] arguments);
+    protected internal abstract string Check(Type[] arguments);
 
     protected abstract void Run(object[] args);
 

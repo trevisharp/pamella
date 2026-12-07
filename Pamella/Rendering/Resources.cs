@@ -37,7 +37,7 @@ sealed class CanvasResource : DrawingResource
 
     protected override string Family => "Canvas";
 
-    protected override string Check(Type[] arguments)
+    protected internal override string Check(Type[] arguments)
         => arguments.SequenceEqual(publicTypes)
             ? null
             : $"expects ({string.Join(", ", publicTypes.Select(Name))})";

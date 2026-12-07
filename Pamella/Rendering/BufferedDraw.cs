@@ -147,7 +147,12 @@ sealed class BufferedDraw : IBufferUpdate, IDisposable
     }
 
     static ShaderApplication Application(object value)
-        => value as ShaderApplication ?? (value as Delegate)?.Target as ShaderApplication;
+        => (value is Delegate function ? function.Target : value) switch
+        {
+            ShaderApplication application => application,
+            PropertyShader property => property.Current(),
+            _ => null
+        };
     public object Shape { get; private set; }
     public float[] Floats { get; private set; }
     public object[] Textures { get; private set; }

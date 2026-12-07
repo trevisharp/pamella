@@ -235,7 +235,7 @@ sealed class ShaderApplication : DrawingResource
 
     protected override string Family => "Shader";
 
-    protected override string Check(Type[] arguments)
+    protected internal override string Check(Type[] arguments)
     {
         var free = Enumerable.Range(0, slots.Length)
             .Where(slot => slots[slot] == empty)
@@ -294,6 +294,16 @@ sealed class ShaderApplication : DrawingResource
         result = Apply(binder, args);
         return true;
     }
+
+    /// <summary>
+    /// Get this shader with some of its arguments given.
+    /// </summary>
+    internal ShaderApplication Curry(object[] args) => new(this, Fill(args));
+
+    /// <summary>
+    /// Run or curry this shader, as a call does.
+    /// </summary>
+    internal object Apply(object[] args) => Apply(null, args);
 
     object Apply(InvokeBinder binder, object[] args)
     {

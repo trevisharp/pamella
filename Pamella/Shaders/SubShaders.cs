@@ -79,7 +79,8 @@ sealed class SubShaderFamily
     }
 
     /// <summary>
-    /// Get the view a shader holds, directly or as the only field its body reads from a closure.
+    /// Get the view a shader holds, directly or from a closure whose body reads only the view and the shaders
+    /// of its properties.
     /// </summary>
     static ViewNode View(Delegate function)
     {
@@ -89,8 +90,7 @@ sealed class SubShaderFamily
 
         var type = target.GetType();
         var self = type.GetField("<>4__this", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        if (self?.GetValue(target) is not ViewNode view)
-            return null;
+        var view = self?.GetValue(target) as ViewNode;
 
         var code = function.Method.GetMethodBody()?.GetILAsByteArray() ?? [];
         for (int i = 0; i + 4 < code.Length; i++)
@@ -102,8 +102,12 @@ sealed class SubShaderFamily
             try { field = function.Method.Module.ResolveField(BitConverter.ToInt32(code, i + 1)); }
             catch (ArgumentException) { continue; }
 
-            if (field.DeclaringType == type && field != self)
+            if (field.DeclaringType != type || field == self)
+                continue;
+
+            if (field.GetValue(target) is not PropertyShader shader || view is not null && shader.View != view)
                 return null;
+            view = shader.View;
         }
         return view;
     }
@@ -113,7 +117,7 @@ sealed class SubShaderFamily
         if (value is not Delegate shader)
             return "-";
 
-        var method = (shader.Target as ShaderApplication)?.Method
+        var method = (shader.Target as ShaderApplication ?? (shader.Target as PropertyShader)?.Current())?.Method
             ?? throw new InvalidOperationException($"The shader {property.Name} needs to be created by shader(...).");
         return $"{method.Module.ModuleVersionId}:{method.MetadataToken}";
     }
