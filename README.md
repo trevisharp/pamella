@@ -366,6 +366,61 @@ What a change costs:
 
 `when:` on code, children and shaders that are not buffered runs the steps of the view again instead.
 
+### Animate with the time of the shader
+
+`t` is the time in seconds, so a shader that uses it moves on its own, on the GPU:
+
+```cs
+var pulse = buffered(() =>
+{
+    place();
+    scale(1 + 0.05f * sin(4 * t));
+    color = (1f, .4f, .6f, 1f);
+    fill();
+});
+```
+
+For a transition that starts on an event, keep its start on a property and use `t - start` in the shader. Each view has its own start, and the event rewrites only the floats on the buffers:
+
+```cs
+public interface HoverButton : View
+{
+    [Private] float From { get; set; }
+    [Private] float To { get; set; }
+    [Private] float Since { get; set; }
+
+    void Design()
+    {
+        var face = buffered((val from, val to, val since) =>
+        {
+            place();
+            var k = mix(from, to, clamp((t - since) / 0.2f, 0f, 1f));
+            color = mix(vec(.3f, .3f, .3f, 1f), vec(.5f, .3f, .9f, 1f), k);
+            fill();
+        });
+        Show(() => face(Shapes.RoundRect(8), From, To, Since));
+    }
+
+    void Behaviour()
+    {
+        OnMouseEnter += () => Fade(1);
+        OnMouseLeave += () => Fade(0);
+    }
+
+    void Fade(float to)
+    {
+        var now = Clock.Shared.Time;   // the same clock as t
+        From += (To - From) * Math.Clamp((now - Since) / 0.2f, 0f, 1f);
+        To = to;
+        Since = now;
+    }
+
+    void Tick(float dt) { }            // keeps the frames coming
+}
+```
+
+`Fade` starts from where the transition is, so leaving in the middle goes back smoothly. Pamella draws a frame only when something changes, so a view whose shader uses `t` needs a `Tick` while it moves. Animate on the shader what is only seen: a position or a size that the mouse uses belongs to the properties.
+
 ### Share a value between views
 
 ```cs
