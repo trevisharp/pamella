@@ -77,6 +77,13 @@ public static class Utils
             ?? Create(function ?? throw new ArgumentNullException(nameof(function)));
 
     /// <summary>
+    /// Get the shader of a property of the view, read on each call, or a default shader while the property is null.
+    /// </summary>
+    public static dynamic shader(Delegate property, Delegate fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Follow(property, fallback?.Target as ShaderApplication
+            ?? throw new ArgumentException("The default needs a shader created by shader(...).", nameof(fallback)), expression);
+
+    /// <summary>
     /// Get the shader of a property of the view, read on each call, or the default while the property is null.
     /// </summary>
     public static dynamic shader(Delegate property, Action fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
@@ -273,6 +280,130 @@ public static class Utils
     {
         ArgumentNullException.ThrowIfNull(shader, nameof(shader));
         return new BufferedSource(() => shader()).Call<T1, T2, T3, T4, T5, T6, T7>;
+    }
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or a default shader while it is null.
+    /// </summary>
+    public static BufferedShader buffered(Shader property, Shader fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Source(property, Application(fallback), expression).Call;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or a default shader while it is null.
+    /// </summary>
+    public static BufferedShader<T1> buffered<T1>(Shader<T1> property, Shader<T1> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Source(property, Application(fallback), expression).Call<T1>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or a default shader while it is null.
+    /// </summary>
+    public static BufferedShader<T1, T2> buffered<T1, T2>(Shader<T1, T2> property, Shader<T1, T2> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Source(property, Application(fallback), expression).Call<T1, T2>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or a default shader while it is null.
+    /// </summary>
+    public static BufferedShader<T1, T2, T3> buffered<T1, T2, T3>(Shader<T1, T2, T3> property, Shader<T1, T2, T3> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Source(property, Application(fallback), expression).Call<T1, T2, T3>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or a default shader while it is null.
+    /// </summary>
+    public static BufferedShader<T1, T2, T3, T4> buffered<T1, T2, T3, T4>(Shader<T1, T2, T3, T4> property, Shader<T1, T2, T3, T4> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Source(property, Application(fallback), expression).Call<T1, T2, T3, T4>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or a default shader while it is null.
+    /// </summary>
+    public static BufferedShader<T1, T2, T3, T4, T5> buffered<T1, T2, T3, T4, T5>(Shader<T1, T2, T3, T4, T5> property, Shader<T1, T2, T3, T4, T5> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Source(property, Application(fallback), expression).Call<T1, T2, T3, T4, T5>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or a default shader while it is null.
+    /// </summary>
+    public static BufferedShader<T1, T2, T3, T4, T5, T6> buffered<T1, T2, T3, T4, T5, T6>(Shader<T1, T2, T3, T4, T5, T6> property, Shader<T1, T2, T3, T4, T5, T6> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Source(property, Application(fallback), expression).Call<T1, T2, T3, T4, T5, T6>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or a default shader while it is null.
+    /// </summary>
+    public static BufferedShader<T1, T2, T3, T4, T5, T6, T7> buffered<T1, T2, T3, T4, T5, T6, T7>(Shader<T1, T2, T3, T4, T5, T6, T7> property, Shader<T1, T2, T3, T4, T5, T6, T7> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Source(property, Application(fallback), expression).Call<T1, T2, T3, T4, T5, T6, T7>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or the default while it is null.
+    /// </summary>
+    public static BufferedShader<Polygon> buffered(Shader<Polygon> property, Action fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        => Source(property, Create(fallback), expression).Call<Polygon>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or the default while it is null.
+    /// </summary>
+    public static BufferedShader<Polygon, T1> buffered<T1, S1>(Shader<Polygon, T1> property, Action<S1> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where S1 : ShaderObject
+        => Source(property, Create(fallback), expression).Call<Polygon, T1>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or the default while it is null.
+    /// </summary>
+    public static BufferedShader<Polygon, T1, T2> buffered<T1, T2, S1, S2>(Shader<Polygon, T1, T2> property, Action<S1, S2> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where S1 : ShaderObject
+        where S2 : ShaderObject
+        => Source(property, Create(fallback), expression).Call<Polygon, T1, T2>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or the default while it is null.
+    /// </summary>
+    public static BufferedShader<Polygon, T1, T2, T3> buffered<T1, T2, T3, S1, S2, S3>(Shader<Polygon, T1, T2, T3> property, Action<S1, S2, S3> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where S1 : ShaderObject
+        where S2 : ShaderObject
+        where S3 : ShaderObject
+        => Source(property, Create(fallback), expression).Call<Polygon, T1, T2, T3>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or the default while it is null.
+    /// </summary>
+    public static BufferedShader<Polygon, T1, T2, T3, T4> buffered<T1, T2, T3, T4, S1, S2, S3, S4>(Shader<Polygon, T1, T2, T3, T4> property, Action<S1, S2, S3, S4> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where S1 : ShaderObject
+        where S2 : ShaderObject
+        where S3 : ShaderObject
+        where S4 : ShaderObject
+        => Source(property, Create(fallback), expression).Call<Polygon, T1, T2, T3, T4>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or the default while it is null.
+    /// </summary>
+    public static BufferedShader<Polygon, T1, T2, T3, T4, T5> buffered<T1, T2, T3, T4, T5, S1, S2, S3, S4, S5>(Shader<Polygon, T1, T2, T3, T4, T5> property, Action<S1, S2, S3, S4, S5> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where S1 : ShaderObject
+        where S2 : ShaderObject
+        where S3 : ShaderObject
+        where S4 : ShaderObject
+        where S5 : ShaderObject
+        => Source(property, Create(fallback), expression).Call<Polygon, T1, T2, T3, T4, T5>;
+
+    /// <summary>
+    /// Get a shader kept on the buffers that follows a property of the view, or the default while it is null.
+    /// </summary>
+    public static BufferedShader<Polygon, T1, T2, T3, T4, T5, T6> buffered<T1, T2, T3, T4, T5, T6, S1, S2, S3, S4, S5, S6>(Shader<Polygon, T1, T2, T3, T4, T5, T6> property, Action<S1, S2, S3, S4, S5, S6> fallback, [CallerArgumentExpression(nameof(property))] string expression = null)
+        where S1 : ShaderObject
+        where S2 : ShaderObject
+        where S3 : ShaderObject
+        where S4 : ShaderObject
+        where S5 : ShaderObject
+        where S6 : ShaderObject
+        => Source(property, Create(fallback), expression).Call<Polygon, T1, T2, T3, T4, T5, T6>;
+
+    static ShaderApplication Application(Delegate shader)
+        => shader?.Target as ShaderApplication
+            ?? throw new ArgumentException("The default needs a shader created by shader(...).", nameof(shader));
+
+    static BufferedSource Source(Delegate property, ShaderApplication fallback, string expression)
+    {
+        object source = PropertyShader.From(expression, fallback);
+        if (source is null && property?.Target is DrawingResource resource)
+            source = resource;
+        source ??= fallback;
+        return new BufferedSource(() => source);
     }
 
     /// <summary>
@@ -494,12 +625,12 @@ public static class Utils
     /// <summary>
     /// Get the horizontal position of the pixel relative to the center of the view. Shader Only.
     /// </summary>
-    public static val vx => (x - ScreenDependence.PanX) / ScreenDependence.Zoom - Scope().Center.x;
+    public static val rx => (x - ScreenDependence.PanX) / ScreenDependence.Zoom - Scope().Center.x;
 
     /// <summary>
     /// Get the vertical position of the pixel relative to the center of the view. Shader Only.
     /// </summary>
-    public static val vy => (y - ScreenDependence.PanY) / ScreenDependence.Zoom - Scope().Center.y;
+    public static val ry => (y - ScreenDependence.PanY) / ScreenDependence.Zoom - Scope().Center.y;
 
     /// <summary>
     /// Fit the points on the view: move to its center, scale from (-1, 1) to its size and apply the
