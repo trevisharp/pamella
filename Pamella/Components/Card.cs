@@ -17,13 +17,12 @@ public interface Card : View
     {
         bind(() => Shape == Shapes.RoundRect(Radius));
 
-        Shader ??= shader(() => {
+        var face = buffered(Shader, () =>
+        {
             place();
             color = (.6, .6, .6, 1f);
             fill();
         });
-
-        var face = buffered(() => Shader);
         Show(() => face(Shape));
     }
 }
