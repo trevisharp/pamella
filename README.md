@@ -484,6 +484,7 @@ The mouse goes to the view in front and bubbles to the parents until `StopPropag
  - ![](https://img.shields.io/badge/new-green) `Shader<vec4>` and the other shader value types: a shader called inside another, with the polygon implied. `Shader` without arguments works the same when only the polygon is missing.
  - ![](https://img.shields.io/badge/new-green) `shader(Style, default)` reads the property on each call and uses the default while it is null.
  - ![](https://img.shields.io/badge/update-blue) `shader(Face)` made from a property keeps reading it, also after receiving arguments.
+ - ![](https://img.shields.io/badge/update-blue) The README is shown on the NuGet page.
 
 ### Pamella 4.0.1
 

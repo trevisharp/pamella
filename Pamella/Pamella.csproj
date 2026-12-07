@@ -13,6 +13,7 @@
     <Authors>Leonardo Trevisan Silio</Authors>
     <Description>A GPU rendered desktop UI library built on Radiance and Blindness.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +26,7 @@
     <ProjectReference Include="..\gen\Pamella.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <None Include="..\gen\bin\$(Configuration)\netstandard2.0\Pamella.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <Compile Include="..\gen\ViewGenerator.cs" Link="Reload\ViewGenerator.cs" />
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>
