@@ -46,6 +46,12 @@ public class ViewGenerator : IIncrementalGenerator
         "The component '{0}' declares Paint(); call Show(() => ...) inside Design instead",
         "Pamella", DiagnosticSeverity.Error, true);
 
+    static readonly DiagnosticDescriptor wrongDefault = new(
+        "PM004",
+        "The default does not fit the property",
+        "The default of '{0}' cannot become {1}",
+        "Pamella", DiagnosticSeverity.Error, true);
+
     static readonly SymbolDisplayFormat typeFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(
             SymbolDisplayMiscellaneousOptions.UseSpecialTypes |
@@ -187,9 +193,13 @@ public class ViewGenerator : IIncrementalGenerator
             var location = Location.Create(
                 data[1],
                 new TextSpan(int.Parse(data[2]), int.Parse(data[3])),
-                default);
-            var descriptor = data[0] == paintMethod.Id ? paintMethod : generatedOnly;
-            output.ReportDiagnostic(Diagnostic.Create(descriptor, location, data[4], data[5]));
+                new LinePositionSpan(
+                    new LinePosition(int.Parse(data[4]), int.Parse(data[5])),
+                    new LinePosition(int.Parse(data[6]), int.Parse(data[7]))));
+            var descriptor = data[0] == paintMethod.Id ? paintMethod
+                : data[0] == wrongDefault.Id ? wrongDefault
+                : generatedOnly;
+            output.ReportDiagnostic(Diagnostic.Create(descriptor, location, data[8], data[9]));
         }
     }
 
@@ -326,6 +336,14 @@ public class ViewGenerator : IIncrementalGenerator
         return attribute?.ConstructorArguments[0].Value as string ?? node.Name;
     }
 
+    static string Error(DiagnosticDescriptor descriptor, Location location, string first, string second)
+    {
+        var lines = location.GetLineSpan();
+        return string.Join("|", descriptor.Id, location.SourceTree?.FilePath, location.SourceSpan.Start, location.SourceSpan.Length,
+            lines.StartLinePosition.Line, lines.StartLinePosition.Character, lines.EndLinePosition.Line, lines.EndLinePosition.Character,
+            first, second);
+    }
+
     static string GetErrors(INamedTypeSymbol node)
     {
         var errors = new List<string>();
@@ -337,14 +355,25 @@ public class ViewGenerator : IIncrementalGenerator
                     continue;
 
                 var location = property.Locations[0];
-                errors.Add($"{generatedOnly.Id}|{location.SourceTree?.FilePath}|{location.SourceSpan.Start}|{location.SourceSpan.Length}|{property.Name}|{label}");
+                errors.Add(Error(generatedOnly, location, property.Name, label));
             }
+        }
+
+        foreach (var property in node.GetMembers().OfType<IPropertySymbol>())
+        {
+            var attribute = property.GetAttributes()
+                .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == defaultAttribute);
+            if (attribute is null || attribute.ConstructorArguments.Length == 0 || Fits(attribute.ConstructorArguments[0], property.Type))
+                continue;
+
+            var location = attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? property.Locations[0];
+            errors.Add(Error(wrongDefault, location, property.Name, property.Type.ToDisplayString()));
         }
 
         foreach (var method in node.GetMembers("Paint").OfType<IMethodSymbol>().Where(m => !m.IsAbstract && m.Parameters.Length == 0))
         {
             var location = method.Locations[0];
-            errors.Add($"{paintMethod.Id}|{location.SourceTree?.FilePath}|{location.SourceSpan.Start}|{location.SourceSpan.Length}|{node.Name}|");
+            errors.Add(Error(paintMethod, location, node.Name, ""));
         }
 
         return string.Join("\n", errors);
@@ -495,6 +524,42 @@ public class ViewGenerator : IIncrementalGenerator
         return attribute is null ? null : attribute.ConstructorArguments[0].ToCSharpString();
     }
 
+    /// <summary>
+    /// Get the default of a property converted to its type, as (float)(0.1).
+    /// </summary>
+    static string GetTypedDefault(IPropertySymbol property)
+    {
+        var attribute = property.GetAttributes()
+            .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == defaultAttribute);
+        if (attribute is null || attribute.ConstructorArguments.Length == 0 || !Fits(attribute.ConstructorArguments[0], property.Type))
+            return null;
+
+        return $"({property.Type.ToDisplayString(typeFormat)})({attribute.ConstructorArguments[0].ToCSharpString()})";
+    }
+
+    /// <summary>
+    /// Get if a constant of an attribute can be the value of a property, with a cast between numbers.
+    /// </summary>
+    static bool Fits(TypedConstant constant, ITypeSymbol type)
+    {
+        if (constant.IsNull)
+            return type.IsReferenceType || type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+
+        var target = type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            ? ((INamedTypeSymbol)type).TypeArguments[0]
+            : type;
+        return target.SpecialType == SpecialType.System_Object
+            || SymbolEqualityComparer.Default.Equals(constant.Type, target)
+            || IsNumber(constant.Type) && IsNumber(target);
+    }
+
+    static bool IsNumber(ITypeSymbol type)
+        => type?.SpecialType is SpecialType.System_SByte or SpecialType.System_Byte
+            or SpecialType.System_Int16 or SpecialType.System_UInt16
+            or SpecialType.System_Int32 or SpecialType.System_UInt32
+            or SpecialType.System_Int64 or SpecialType.System_UInt64
+            or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+
     static bool IsRaw(ITypeSymbol type)
         => type.TypeKind is TypeKind.Delegate or TypeKind.Array or TypeKind.Interface or TypeKind.Dynamic
             && !IsDrawing(type);
@@ -517,7 +582,7 @@ public class ViewGenerator : IIncrementalGenerator
     {
         var name = property.Name;
         var parameter = property.Parameter;
-        var value = Has(property.Symbol, requiredAttribute) ? null : GetDefault(property.Symbol);
+        var value = Has(property.Symbol, requiredAttribute) ? null : GetTypedDefault(property.Symbol);
         var owner = property.Symbol.ContainingType.ToDisplayString(typeFormat);
         if (property.Symbol.Type.TypeKind == TypeKind.Dynamic)
         {
