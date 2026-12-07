@@ -84,7 +84,7 @@ public static class Shapes
     /// <summary>
     /// Get a regular polygon of radius 1 with a number of points, starting at the angle 0.
     /// </summary>
-    public static Polygon Circle(int points)
+    public static Polygon Circle(int points = 64)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(points, 3, nameof(points));
         if (circles.Count > limit)
