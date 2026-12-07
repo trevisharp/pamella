@@ -142,10 +142,26 @@ abstract class DrawingResource : DynamicObject
     public override bool TryConvert(ConvertBinder binder, out object result)
     {
         result = null;
-        var type = binder.Type;
-        if (!typeof(Delegate).IsAssignableFrom(type) || type.Namespace != "Pamella" || type.Name.Split('`')[0] != Family)
+        if (!Fits(binder.Type))
             return base.TryConvert(binder, out result);
 
+        result = Become(binder.Type);
+        return true;
+    }
+
+    /// <summary>
+    /// Get a dynamic shader or canvas as a typed one, as an argument of a constructor function.
+    /// </summary>
+    internal static object Become(object value, Type type)
+        => value is DrawingResource resource && resource.Fits(type)
+            ? resource.Become(type)
+            : throw new InvalidCastException($"A {value?.GetType().Name ?? "null"} cannot become {Name(type)}.");
+
+    bool Fits(Type type)
+        => typeof(Delegate).IsAssignableFrom(type) && type.Namespace == "Pamella" && type.Name.Split('`')[0] == Family;
+
+    Delegate Become(Type type)
+    {
         var arguments = type.IsGenericType ? type.GetGenericArguments() : Type.EmptyTypes;
         var error = Check(arguments);
         if (error is not null)
@@ -157,8 +173,7 @@ abstract class DrawingResource : DynamicObject
         if (arguments.Length > 0)
             method = method.MakeGenericMethod(arguments);
 
-        result = Delegate.CreateDelegate(type, this, method);
-        return true;
+        return Delegate.CreateDelegate(type, this, method);
     }
 
     internal static string Name(Type type)

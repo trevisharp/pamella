@@ -43,6 +43,9 @@ public readonly struct Bindable<T> : IBindable
 
     public static implicit operator Bindable<T>(T value) => new(value);
 
+    public static implicit operator Bindable<T>(System.Dynamic.DynamicObject value)
+        => new((T)DrawingResource.Become(value, typeof(T)));
+
     /// <summary>
     /// Apply this argument to a property of another type.
     /// </summary>
