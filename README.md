@@ -481,6 +481,12 @@ The mouse goes to the view in front and bubbles to the parents until `StopPropag
 
 # Versions
 
+### Pamella 4.0.4
+
+ - ![](https://img.shields.io/badge/bug%20solved-orange) `[Default(0.1f)]` on a `float` property breaks the build: defaults are converted to the type of the property, and a wrong one is reported as PM004 on the attribute.
+ - ![](https://img.shields.io/badge/bug%20solved-orange) A shader from `shader(...)` passed to a constructor function, as `Card(style: shader(...))`, throws at runtime.
+ - ![](https://img.shields.io/badge/update-blue) The errors of the generator show their line and column.
+
 ### Pamella 4.0.3
 
  - ![](https://img.shields.io/badge/new-green) `shader(Face, Shaders.Fill)` and `buffered(Face, ...)`: a shader property with a default, followed on each call.
