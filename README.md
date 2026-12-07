@@ -258,7 +258,7 @@ public interface Badge : View
 }
 ```
 
-`Shader<...>` lists the arguments a shader still needs, with C# types: `Polygon`, `float` and `Vec2` to `Vec4`. `shader(Face)` gives back a form that accepts some of the arguments:
+`Shader<...>` lists the arguments a shader still needs, with C# types: `Polygon`, `float` and `Vec2` to `Vec4`. `shader(Face)` gives back a form that accepts some of the arguments. Made from a property, it keeps reading the property, also after receiving arguments:
 
 ```cs
 Glow = shader((vec4 glowColor) => { place(); color = glowColor; fill(); });
@@ -279,14 +279,14 @@ public interface Badge : View
 
     void Design()
     {
-        Transform ??= shader(() => { });
-        Style ??= shader((vec4 tint) => color = tint);
+        var transform = shader(Transform, () => { });
+        var style = shader(Style, (vec4 tint) => color = tint);
 
         var face = buffered((vec4 tint) =>
         {
-            Transform();
+            transform();
             place();
-            Style(tint);
+            style(tint);
             fill();
         });
         Show(() => face(Shapes.RoundRect(8), Tint));
@@ -300,7 +300,7 @@ static Shader<vec4> Glass = shader((vec4 tint) => color = (tint.x, tint.y, tint.
 Badge(style: bind(() => Glass), transform: shader(() => scale(.8f)));
 ```
 
-A shader typed with shader values, as `Shader<vec4>`, runs inside another shader with the polygon implied, as Radiance does with a render inside a render. `Shader<Vec4>` is still a shader that draws, with the polygon given before. The shader reads no property of the view other than its shaders: send the values as arguments. Each set of shaders it calls compiles once, views with the same set share a draw call, and a new shader from the parent composes again without a repaint.
+`shader(Style, ...)` reads the property on each call and uses the default while it is null, so a bind from the parent keeps working. A shader typed with shader values, as `Shader<vec4>`, runs inside another shader with the polygon implied, as Radiance does with a render inside a render; `Shader<Vec4>` is still a shader that draws, with the polygon given before. The shader reads nothing from the view other than its shaders: send the values as arguments. Each set of shaders it calls compiles once, views with the same set share a draw call, and a new shader from the parent composes again without a repaint.
 
 ### Repaint only what changes
 
@@ -481,7 +481,9 @@ The mouse goes to the view in front and bubbles to the parents until `StopPropag
 
 ### Pamella 4.0.2
 
- - ![](https://img.shields.io/badge/new-green) `Shader<vec4>` and the other shader value types: a shader called inside another, with the polygon implied, as `Style(tint)`. `Shader` without arguments works the same when only the polygon is missing.
+ - ![](https://img.shields.io/badge/new-green) `Shader<vec4>` and the other shader value types: a shader called inside another, with the polygon implied. `Shader` without arguments works the same when only the polygon is missing.
+ - ![](https://img.shields.io/badge/new-green) `shader(Style, default)` reads the property on each call and uses the default while it is null.
+ - ![](https://img.shields.io/badge/update-blue) `shader(Face)` made from a property keeps reading it, also after receiving arguments.
 
 ### Pamella 4.0.1
 
