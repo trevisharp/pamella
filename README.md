@@ -65,7 +65,7 @@ public interface Gauge : View
         var bar = shader((val fraction) =>
         {
             place();
-            var filled = step(vx, vw * (fraction - .5f));
+            var filled = step(rx, vw * (fraction - .5f));
             color = mix((.2f, .2f, .2f, 1f), (0f, .6f, 1f, 1f), filled);
             fill();
         });
@@ -82,7 +82,7 @@ Every view has a position and a size: `Gauge(x: 20, y: 20, width: 300, fraction:
 | `place()` | moves the points to the center of the view, scales (-1, 1) to its size and applies the zoom of the screen |
 | `scale(w, h)` | scales from the center of the view, before or after `place()` |
 | `vw`, `vh` | the size of the view |
-| `vx`, `vy` | the position of the pixel from the center of the view |
+| `rx`, `ry` | the position of the pixel relative to the center of the view |
 
 Without `place()`, the points stay in pixels of the window. Work in (-1, 1) before it and in pixels after it:
 
@@ -111,11 +111,13 @@ public interface Tag : View
 
     void Design()
     {
-        Face ??= Shaders.Fill;
-        Show(() => Face(Shapes.RoundRect(4), (1f, 1f, 1f, 1f)));
+        var face = shader(Face, Shaders.Fill);   // follows Face, or Fill while it is null
+        Show(() => face(Shapes.RoundRect(4), new Vec4(1, 1, 1, 1)));
     }
 }
 ```
+
+Give a shader property its default with `shader(Face, ...)` or `buffered(Face, ...)` instead of assigning it: the view keeps following a bind of the parent, and goes back to the default when the property becomes null.
 
 Each component gets a constructor function with its properties as optional parameters:
 
@@ -241,7 +243,7 @@ public interface Badge : View
 
     void Design()
     {
-        Face ??= Shaders.Fill;
+        var face = shader(Face, Shaders.Fill);
         var border = shader((vec4 borderColor) =>
         {
             place();
@@ -251,7 +253,7 @@ public interface Badge : View
 
         Show(() =>
         {
-            Face(Shapes.Rect, Tint);
+            face(Shapes.Rect, Tint);
             border(Shapes.Rect, (0f, 0f, 0f, 1f));
         });
     }
@@ -344,8 +346,8 @@ cell.Visible = false;                // hides its rows, keeps its place in the o
 `random()` keeps its value when `Color` changes. A buffered shader also comes from a ready shader or from a property:
 
 ```cs
-var fill = buffered(Shaders.Fill);   // BufferedShader<Polygon, Vec4>
-var face = buffered(() => Face);     // follows Face, also when a bind replaces it
+var fill = buffered(Shaders.Fill);         // BufferedShader<Polygon, Vec4>
+var face = buffered(Face, Shaders.Fill);   // follows Face, or Fill while it is null
 
 Show(() => fill(Shape, Color));
 Show(() => fill(Badge, Accent));     // one buffered shader, many calls
@@ -359,7 +361,7 @@ What a change costs:
 | the size of the view | `Width`, `Height` | rewrites the floats of the view; composes again if it draws a text or a canvas |
 | a shape with values | `Shapes.RoundRect(Radius)` | rewrites its floats |
 | a polygon, a text or a texture | `Shapes.Circle(Points)`, `text(Title)` | composes again |
-| the shader | `buffered(() => Face)` | composes again |
+| the shader | `buffered(Face, Shaders.Fill)` | composes again |
 | `when:` | `() => Visible` | rewrites the depth of its rows |
 
 `when:` on code, children and shaders that are not buffered runs the steps of the view again instead.
@@ -478,6 +480,12 @@ public interface Field : View
 The mouse goes to the view in front and bubbles to the parents until `StopPropagation()`. The keyboard goes to the focused view, and Tab moves the focus.
 
 # Versions
+
+### Pamella 4.0.3
+
+ - ![](https://img.shields.io/badge/new-green) `shader(Face, Shaders.Fill)` and `buffered(Face, ...)`: a shader property with a default, followed on each call.
+ - ![](https://img.shields.io/badge/update-blue) `vx` and `vy` are now `rx` and `ry`, the position relative to the view.
+ - ![](https://img.shields.io/badge/update-blue) The README recommends `shader(Face, ...)` for the default of a shader property.
 
 ### Pamella 4.0.2
 
