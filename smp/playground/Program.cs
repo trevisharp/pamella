@@ -60,6 +60,21 @@ public interface Home : View
             color = vec(tint * shade + vec(light, light, light), 1f);
         });
 
+        var clickeffect = shader((val f) =>
+        {
+            rif(f < 1, () =>
+            {
+                color *= (1.25f, 1.25f, 1.25f, 1f);
+            });
+        });
+
+        var hovereffect = shader((val f) =>
+        {
+            var m = min(max(2 * (f - .5f), 0), 1f);
+            var force = 1f + mix(0f, 0.12f, 4 * m);
+            scale(force);
+        });
+
         var bt = view(ctx =>
             Card(
                 width: 100, 
@@ -67,7 +82,9 @@ public interface Home : View
                 x: 400, 
                 y: 300, 
                 radius: 0.25f,
-                style: style
+                style: style,
+                clickEffect: clickeffect,
+                hoverEffect: hovereffect
             )
         );
 
